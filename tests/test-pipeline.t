@@ -7,7 +7,7 @@ assert(expect_pipeline(p))
 assert(expect_nodes(p, [
   "segments", "published_features", "features", "features_5s", "feature_audit", "splits",
   "pred_logistic", "pred_forest", "pred_xgboost", "pred_network", "pred_isolation",
-  "curves", "curves_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
+  "curves", "curves_5s", "normalised", "normalised_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
   "scores", "comparison", "time_test", "f1_intervals",
   "proximity", "campaigns", "drift", "claims", "report"
 ]))
@@ -16,7 +16,8 @@ assert(expect_dependency(p, "published_features", "feature_audit"))
 assert(expect_dependency(p, "splits", "pred_network"))
 assert(expect_dependency(p, "pred_network", "scores"))
 assert(expect_dependency(p, "curves", "pred_raw"))
-assert(expect_dependency(p, "curves", "pred_normalised"))
+assert(expect_dependency(p, "curves", "normalised"))
+assert(expect_dependency(p, "normalised", "pred_normalised"))
 assert(expect_dependency(p, "curves_5s", "pred_raw_5s"))
 assert(expect_dependency(p, "pred_raw_5s", "scores"))
 assert(expect_dependency(p, "claims", "report"))

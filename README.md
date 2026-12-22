@@ -173,7 +173,8 @@ flowchart LR
   published[(dataset.csv)] --> feature_audit
   features --> feature_audit & splits
   segments --> curves & curves_5s
-  features & features_5s & curves & curves_5s & splits --> models
+  curves & curves_5s --> normalised & normalised_5s
+  features & features_5s & curves & curves_5s & normalised & normalised_5s & splits --> models
 
   subgraph models [Seven detectors in parallel]
     direction TB
@@ -197,7 +198,7 @@ flowchart LR
 
   classDef py fill:#dbeafc,stroke:#257de0,color:#191919
   classDef r fill:#fde6da,stroke:#f47230,color:#191919
-  class features,features_5s,curves,curves_5s,splits,pred_logistic,pred_forest,pred_xgboost,pred_network,pred_isolation,pred_normalised,pred_raw,pred_raw_5s py
+  class features,features_5s,curves,curves_5s,normalised,normalised_5s,splits,pred_logistic,pred_forest,pred_xgboost,pred_network,pred_isolation,pred_normalised,pred_raw,pred_raw_5s py
   class feature_audit,scores,comparison,time_test,f1_intervals,proximity,campaigns,drift,claims r
 ```
 
@@ -208,6 +209,7 @@ Blue nodes run Python, orange nodes run R. Tables pass between them as Apache Ar
 | Ingest | `segments`, `published_features` | T | Two independent sources |
 | Features | `features`, `features_5s` | Python | SciPy signal processing |
 | Raw curves | `curves`, `curves_5s` | Python | Same length and scale for every segment |
+| Control | `normalised`, `normalised_5s` | Python | The 18 features of those curves |
 | Validation | `feature_audit` | R | Our features against the authors' file |
 | Splits | `splits` | Python | 1 published, 2 time-based, 198 matched controls |
 | Models | `pred_*` | Python | scikit-learn, XGBoost and PyTorch |
