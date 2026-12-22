@@ -34,6 +34,20 @@ p = pipeline {
     serializer = ^ipc
   )
 
+  -- The raw curves themselves: 256 evenly spaced points per segment, no features
+  curves = pyn(
+    command = <{ build_curves(segments, n_points=256) }>,
+    functions = ["src/features.py"],
+    deserializer = ^ipc,
+    serializer = ^ipc
+  )
+  curves_5s = pyn(
+    command = <{ build_curves(harmonise_sampling(segments, step=5), n_points=256) }>,
+    functions = ["src/features.py"],
+    deserializer = ^ipc,
+    serializer = ^ipc
+  )
+
   -- 3. Validation branch: our features against the authors' file --------------
   feature_audit = rn(
     command = <{
@@ -53,7 +67,7 @@ p = pipeline {
     serializer = ^ipc
   )
 
-  -- 5. Detectors: five parallel branches --------------------------------------
+  -- 5. Detectors in parallel: five on features, one on raw curves ------------------
   pred_logistic = pyn(
     command = <{ predict_variants(features, features_5s, splits, "logistic", feature_names(), seed=2137) }>,
     functions = ["src/features.py", "src/detectors.py"],
@@ -66,8 +80,8 @@ p = pipeline {
     deserializer = [features: ^ipc, features_5s: ^ipc, splits: ^ipc],
     serializer = ^ipc
   )
-  pred_boosting = pyn(
-    command = <{ predict_variants(features, features_5s, splits, "gradient_boosting", feature_names(), seed=2137) }>,
+  pred_xgboost = pyn(
+    command = <{ predict_variants(features, features_5s, splits, "xgboost", feature_names(), seed=2137) }>,
     functions = ["src/features.py", "src/detectors.py"],
     deserializer = [features: ^ipc, features_5s: ^ipc, splits: ^ipc],
     serializer = ^ipc
@@ -84,11 +98,24 @@ p = pipeline {
     deserializer = [features: ^ipc, features_5s: ^ipc, splits: ^ipc],
     serializer = ^ipc
   )
+  -- Two nodes, so that the slowest detector runs in parallel with itself
+  pred_raw = pyn(
+    command = <{ predict_splits(curves, splits, "raw_cnn", "as_sampled", curve_names(256), seed=2137, scale=False) }>,
+    functions = ["src/features.py", "src/detectors.py"],
+    deserializer = [curves: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
+  pred_raw_5s = pyn(
+    command = <{ predict_splits(curves_5s, splits, "raw_cnn", "harmonised", curve_names(256), seed=2137, scale=False) }>,
+    functions = ["src/features.py", "src/detectors.py"],
+    deserializer = [curves_5s: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
 
   -- 6. Statistics in R ---------------------------------------------------------
   scores = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_boosting, pred_network, pred_isolation) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_raw, pred_raw_5s) |>
         lapply(function(predictions) score_predictions(label_predictions(predictions, features, splits))) |>
         dplyr::bind_rows()
     }>,
@@ -96,9 +123,11 @@ p = pipeline {
     deserializer = [
       pred_logistic: ^ipc,
       pred_forest: ^ipc,
-      pred_boosting: ^ipc,
+      pred_xgboost: ^ipc,
       pred_network: ^ipc,
       pred_isolation: ^ipc,
+      pred_raw: ^ipc,
+      pred_raw_5s: ^ipc,
       features: ^ipc,
       splits: ^ipc
     ],
@@ -118,7 +147,7 @@ p = pipeline {
   )
   f1_intervals = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_boosting, pred_network, pred_isolation) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_raw, pred_raw_5s) |>
         lapply(function(predictions) {
           originals <- predictions[!grepl("-control-", predictions$split), ]
           bootstrap_f1(label_predictions(originals, features, splits),
@@ -130,9 +159,11 @@ p = pipeline {
     deserializer = [
       pred_logistic: ^ipc,
       pred_forest: ^ipc,
-      pred_boosting: ^ipc,
+      pred_xgboost: ^ipc,
       pred_network: ^ipc,
       pred_isolation: ^ipc,
+      pred_raw: ^ipc,
+      pred_raw_5s: ^ipc,
       features: ^ipc,
       splits: ^ipc
     ],

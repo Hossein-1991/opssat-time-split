@@ -12,7 +12,7 @@ supporting <- function() {
   comparison <- expand.grid(
     design = "months_ahead", metric = "auc_pr", scope = c("all", "future"),
     variant = c("as_sampled", "harmonised"),
-    detector = c("logistic", "random_forest", "gradient_boosting", "neural_network", "isolation_forest"),
+    detector = c("logistic", "random_forest", "xgboost", "neural_network", "raw_cnn", "isolation_forest"),
     stringsAsFactors = FALSE
   )
   comparison$gap <- 0.1

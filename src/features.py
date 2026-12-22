@@ -1,4 +1,4 @@
-"""Turn raw OPS-SAT telemetry segments into the 18 published features.
+"""Turn raw OPS-SAT telemetry into model inputs: 18 features, or the curve itself.
 
 The feature definitions follow the dataset authors' `dataset_generator.ipynb`.
 Every function is pure: inputs come in as arguments, a new object goes out.
@@ -114,6 +114,43 @@ def build_features(segments):
             | segment_features(group["value"].to_numpy(), seconds, identity["sampling"])
         )
     return pd.DataFrame(rows)
+
+
+def curve_names(n_points):
+    """Column names of a resampled curve: p000, p001, ..."""
+    return tuple(f"p{i:03d}" for i in range(n_points))
+
+
+def resample_curve(values, seconds, n_points):
+    """The shape of one segment: `n_points` values, evenly spaced in time.
+
+    Linear interpolation gives every segment the same length. Subtracting the
+    mean and dividing by the standard deviation leaves only the shape, so the
+    level, size and duration of the signal are not passed on. A constant
+    segment becomes all zeros.
+    """
+    if len(values) != len(seconds) or len(values) < 2:
+        raise ValueError("need at least two values, and one timestamp per value")
+    if np.any(np.diff(seconds) <= 0):
+        raise ValueError("timestamps are not increasing")
+    grid = np.linspace(seconds[0], seconds[-1], n_points)
+    spread = np.std(values)
+    return (np.interp(grid, seconds, values) - np.mean(values)) / (spread if spread > 0 else 1.0)
+
+
+def build_curves(segments, n_points):
+    """One row per segment: id, label and the resampled raw curve."""
+    ordered = segments.assign(seconds=epoch_seconds(segments["timestamp"]))
+    groups = [(int(key), group) for key, group in ordered.groupby("segment", sort=True)]
+    curves = np.stack([
+        resample_curve(group["value"].to_numpy(), group["seconds"].to_numpy(), n_points)
+        for _, group in groups
+    ])
+    identity = pd.DataFrame({
+        "segment": [key for key, _ in groups],
+        "anomaly": [int(group["anomaly"].iloc[0]) for _, group in groups],
+    })
+    return pd.concat([identity, pd.DataFrame(curves, columns=curve_names(n_points))], axis=1)
 
 
 def harmonise_sampling(segments, step):

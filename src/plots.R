@@ -2,8 +2,8 @@
 
 detector_labels <- function() {
   c(logistic = "Logistic regression", random_forest = "Random forest",
-    gradient_boosting = "Gradient boosting", neural_network = "Neural network",
-    isolation_forest = "Isolation forest")
+    xgboost = "XGBoost", neural_network = "Neural network",
+    raw_cnn = "Network on raw curves", isolation_forest = "Isolation forest")
 }
 
 design_labels <- function() {

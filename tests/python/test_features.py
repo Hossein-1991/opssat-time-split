@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from features import (
-    build_features, count_peaks, epoch_seconds, feature_names,
-    harmonise_sampling, moving_average, segment_features,
+    build_curves, build_features, count_peaks, curve_names, epoch_seconds, feature_names,
+    harmonise_sampling, moving_average, resample_curve, segment_features,
 )
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -122,6 +122,34 @@ def test_harmonise_leaves_slow_segments_and_its_input_alone(telemetry):
     assert set(result["segment"]) == set(telemetry["segment"])
 
 
+# --- Raw curves --------------------------------------------------------------------
+
+def test_resampled_curve_by_hand():
+    # Values 0, 2, 4 at t = 0, 1, 3 s: mean 2, variance 8/3. On the grid
+    # 0, 1, 2, 3 s, interpolation gives 0, 2, 3, 4.
+    result = resample_curve(np.array([0.0, 2.0, 4.0]), np.array([0.0, 1.0, 3.0]), 4)
+    np.testing.assert_allclose(result, np.array([-2, 0, 1, 2]) / (8 / 3) ** 0.5)
+
+
+def test_curve_keeps_shape_but_not_level_size_or_clock():
+    values, seconds = np.random.default_rng(3).normal(size=40), np.arange(40.0)
+    np.testing.assert_allclose(
+        resample_curve(values, seconds, 256),
+        resample_curve(5 + 1e-5 * values, 100 + 2 * seconds, 256), atol=1e-9,
+    )
+
+
+def test_constant_curve_is_zero_not_nan():
+    np.testing.assert_array_equal(resample_curve(np.ones(5), np.arange(5.0), 8), np.zeros(8))
+
+
+def test_build_curves_has_one_complete_row_per_segment(telemetry, published):
+    curves = build_curves(telemetry, 256)
+    assert curves["segment"].tolist() == published["segment"].tolist()
+    assert curves["anomaly"].tolist() == published["anomaly"].tolist()
+    assert np.isfinite(curves[list(curve_names(256))].to_numpy()).all()
+
+
 # --- Bad input fails loudly -----------------------------------------------------
 
 def test_errors():
@@ -135,5 +163,7 @@ def test_errors():
         build_features(toy_segments(1, 6).assign(anomaly=[0, 0, 0, 1, 1, 1]))
     with pytest.raises(ValueError, match="not increasing"):
         build_features(toy_segments(1, 6).iloc[::-1])
+    with pytest.raises(ValueError, match="not increasing"):
+        resample_curve(np.arange(3.0), np.array([0.0, 2.0, 1.0]), 8)
     with pytest.raises(ValueError):
         epoch_seconds(["not a date"])

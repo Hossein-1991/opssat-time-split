@@ -11,7 +11,7 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
   near <- function(kind) proximity$share[proximity$design == "chronological" & proximity$kind == kind]
   supervised_gaps <- comparison$gap[
     comparison$design == "months_ahead" & comparison$metric == "auc_pr" &
-      comparison$detector != "isolation_forest"
+      comparison$detector %in% c("logistic", "random_forest", "xgboost", "neural_network")
   ]
   claims <- list(
     "Months ahead, supervised detectors do worse than matched controls (F1, p <= 0.05)" =
@@ -20,7 +20,7 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
     "The same holds for the threshold-free AUC-PR" =
       pick("months_ahead", "as_sampled", "auc_pr", "gap") > 0.05 &&
       pick("months_ahead", "as_sampled", "auc_pr", "p_value") <= 0.05,
-    "Every supervised detector loses AUC-PR, on the full test set and on June alone" =
+    "Every supervised detector on features loses AUC-PR, on the full test set and on June alone" =
       length(supervised_gaps) == 16 && all(supervised_gaps > 0),
     "Equal sampling shrinks the gap but does not close it" =
       pick("months_ahead", "harmonised", "auc_pr", "gap") <

@@ -1,7 +1,9 @@
 # Compare each time split with its matched random controls.
 
+# The detectors behind every "mean of four" figure. The network on raw curves
+# is reported on its own, because it gets different input.
 supervised_detectors <- function() {
-  c("logistic", "random_forest", "gradient_boosting", "neural_network")
+  c("logistic", "random_forest", "xgboost", "neural_network")
 }
 
 # Per detector: the time split's value, the controls' mean and 95% range.
