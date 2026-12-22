@@ -20,7 +20,10 @@ command -v curl >/dev/null || stop "curl is missing. Run: sudo apt install -y cu
 load_nix() {
   # The Nix profile script reads unset variables, so relax `set -u` around it.
   if ! command -v nix >/dev/null && [ -e "$nix_profile" ]; then
-    set +u; . "$nix_profile"; set -u
+    set +u
+    # shellcheck source=/dev/null
+    . "$nix_profile"
+    set -u
   fi
 }
 
@@ -37,7 +40,7 @@ fi
 nix --version
 
 export NIX_CONFIG="experimental-features = nix-command flakes"
-if ! nix config show substituters | grep -q "$cache_url"; then
+if [[ "$(nix config show substituters)" != *"$cache_url"* ]]; then
   say "Enabling the rstats-on-nix binary cache (asks for your Ubuntu password)"
   conf=/etc/nix/nix.conf
   if grep -q nix.custom.conf /etc/nix/nix.conf 2>/dev/null; then conf=/etc/nix/nix.custom.conf; fi
