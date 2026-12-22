@@ -101,8 +101,9 @@ p = pipeline {
   -- Control: is it the raw curve that helps, or only the normalisation?
   pred_normalised = pyn(
     command = <{
-predict_variants(build_normalised_features(curves, 256), build_normalised_features(curves_5s, 256),
-                 splits, "xgboost", feature_names(), seed=2137, label="xgboost_normalised")
+      normalised = build_normalised_features(curves, 256)
+      normalised_5s = build_normalised_features(curves_5s, 256)
+      predict_variants(normalised, normalised_5s, splits, "xgboost", feature_names(), seed=2137, label="xgboost_normalised")
     }>,
     functions = ["src/features.py", "src/detectors.py"],
     deserializer = [curves: ^ipc, curves_5s: ^ipc, splits: ^ipc],
