@@ -18,7 +18,7 @@ packages = ["arrow", "dplyr", "tidyr", "ggplot2", "patchwork", "knitr", "rmarkdo
 # Python packages this project depends on
 # version = "python314"
 # Example:
-packages = ["numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "torch", "pytest", "ipykernel", "nbclient", "nbformat", "pyyaml"]
+packages = ["numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "xgboost", "torch", "pytest", "ipykernel", "nbclient", "nbformat", "pyyaml"]
 
 [jl-dependencies]
 # Julia packages this project depends on
