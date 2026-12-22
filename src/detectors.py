@@ -152,11 +152,11 @@ def standardise(x_train, y_train, x_test):
     return scaler.transform(x_train), scaler.transform(x_test)
 
 
-def predict_splits(inputs, splits, name, variant, columns, seed, scale=True):
+def predict_splits(inputs, splits, name, variant, columns, seed, scale=True, label=None):
     """Test-set predictions of one detector on every split.
 
     `inputs` has one row per segment: features, or raw curves. Curves are
-    already normalised one by one, so they use `scale=False`.
+    already normalised one by one, so they use `scale=False`. `label` renames the detector in the output.
     """
     torch.set_num_threads(1)  # one thread: identical results on every core count
     indexed = inputs.set_index("segment")
@@ -171,7 +171,7 @@ def predict_splits(inputs, splits, name, variant, columns, seed, scale=True):
             x_train, x_test = standardise(x_train, y_train, x_test)
         score, flag = fit_score(name, x_train, y_train, x_test, seed)
         parts.append(pd.DataFrame({
-            "detector": name,
+            "detector": name if label is None else label,
             "variant": variant,
             "split": split,
             "segment": test_rows["segment"].to_numpy(),
@@ -181,12 +181,12 @@ def predict_splits(inputs, splits, name, variant, columns, seed, scale=True):
     return pd.concat(parts, ignore_index=True)
 
 
-def predict_variants(as_sampled, harmonised, splits, name, columns, seed):
+def predict_variants(as_sampled, harmonised, splits, name, columns, seed, label=None):
     """Run `predict_splits` on the original and the 5-second telemetry."""
     return pd.concat(
         [
-            predict_splits(as_sampled, splits, name, "as_sampled", columns, seed),
-            predict_splits(harmonised, splits, name, "harmonised", columns, seed),
+            predict_splits(as_sampled, splits, name, "as_sampled", columns, seed, label=label),
+            predict_splits(harmonised, splits, name, "harmonised", columns, seed, label=label),
         ],
         ignore_index=True,
     )

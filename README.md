@@ -6,23 +6,28 @@ A reproducible pipeline in **T**, **Python** and **R**, with everything pinned b
 It tests whether anomaly detectors scored on a random split of ESA's OPS-SAT telemetry
 still work on *later* telemetry.
 
-**Answer:** hours ahead, yes. Months ahead, clearly less.
+**Answer:** hours ahead, yes. Months ahead, it depends on what the detector is shown.
 
-| Mean of four supervised detectors | Trained on the past only | Matched random splits | Gap |
+| Months ahead (train Jan/Feb, test June), AUC-PR | Trained on the past only | Matched random splits | Gap |
 |---|---:|---:|---:|
-| **Months ahead** (Jan/Feb → June), AUC-PR | 0.74 | 0.94 | 0.20 |
-| Same, with sampling rates made equal | 0.81 | 0.94 | 0.13 |
-| **Hours ahead** (within June), AUC-PR | 0.96 | 0.97 | 0.01 |
+| Four supervised detectors on the 18 published features (mean) | @A | @B | **@C** |
+| Same, with sampling rates made equal | @D | @E | @F |
+| XGBoost on 18 features of the *normalised* signal | @G | @H | **@I** |
+| Convolutional network on the *normalised raw signal* | @J | @K | **@L** |
 
-About a third of the months-ahead gap goes with a change in sampling rate: most channels
-went from one reading every 5 seconds to one every second. The report has the details and limits.
+- **The published features do not survive the change of conditions.** Between February and June the sampling
+  rate, duration and level of the signals changed, and the features carry those changes into the model.
+- **Normalising each segment first fixes most of it**, for XGBoost and for a neural network on the raw curve.
+- **Hours ahead** (within June) there is hardly any loss: @M against @N.
+
+The [report](#reproduce-it) has the details and limits.
 
 ## The data
 
 ### Is it time series, or 18 features?
 
 **Both.** The raw data is time series. Each piece of signal is then summarised as one row of
-18 numbers, and **the models only see those 18 numbers**, never the curve itself.
+18 numbers. **Most models only see those 18 numbers.** One model, a convolutional network, works on the curve itself.
 
 | File | What it holds | One row is |
 |---|---|---|
@@ -74,6 +79,10 @@ The first rows of `data/segments.csv`:
 | `diff2_var`, `diff2_peaks` | Variance and peaks of the change of that change |
 
 </details>
+
+**Step 2b: or the curve itself.** For the convolutional network, each segment is stretched or squeezed to
+256 evenly spaced points, then centred and scaled by its own mean and standard deviation. Only the *shape* is left:
+the network cannot see how strong the signal was, how long it lasted or how often it was read.
 
 ### When was it recorded?
 
@@ -141,7 +150,7 @@ nix develop --accept-flake-config --command t run --failfast src/pipeline.t
 ```
 
 The report appears at `pipeline-output/report/artifact/report.html`. The first run
-downloads the environment and then takes about 15 minutes on two CPU cores.
+downloads the environment and then takes about 25 minutes on two CPU cores.
 Running it again takes seconds, because every node is cached. Nix must be allowed to use the
 `rstats-on-nix` binary cache, otherwise it compiles T itself; `setup-wsl.sh` shows the two settings.
 
@@ -163,15 +172,19 @@ flowchart LR
   segments[(segments.csv)] --> features & features_5s
   published[(dataset.csv)] --> feature_audit
   features --> feature_audit & splits
-  features & features_5s & splits --> models
+  segments --> curves & curves_5s
+  features & features_5s & curves & curves_5s & splits --> models
 
-  subgraph models [Five detectors in parallel]
+  subgraph models [Seven detectors in parallel]
     direction TB
     pred_logistic
     pred_forest
-    pred_boosting
+    pred_xgboost
     pred_network
     pred_isolation
+    pred_normalised
+    pred_raw
+    pred_raw_5s
   end
 
   models --> scores & f1_intervals
@@ -184,7 +197,7 @@ flowchart LR
 
   classDef py fill:#dbeafc,stroke:#257de0,color:#191919
   classDef r fill:#fde6da,stroke:#f47230,color:#191919
-  class features,features_5s,splits,pred_logistic,pred_forest,pred_boosting,pred_network,pred_isolation py
+  class features,features_5s,curves,curves_5s,splits,pred_logistic,pred_forest,pred_xgboost,pred_network,pred_isolation,pred_normalised,pred_raw,pred_raw_5s py
   class feature_audit,scores,comparison,time_test,f1_intervals,proximity,campaigns,drift,claims r
 ```
 
@@ -194,9 +207,10 @@ Blue nodes run Python, orange nodes run R. Tables pass between them as Apache Ar
 |---|---|---|---|
 | Ingest | `segments`, `published_features` | T | Two independent sources |
 | Features | `features`, `features_5s` | Python | SciPy signal processing |
+| Raw curves | `curves`, `curves_5s` | Python | Same length and scale for every segment |
 | Validation | `feature_audit` | R | Our features against the authors' file |
 | Splits | `splits` | Python | 1 published, 2 time-based, 198 matched controls |
-| Models | `pred_*` | Python | scikit-learn and PyTorch |
+| Models | `pred_*` | Python | scikit-learn, XGBoost and PyTorch |
 | Statistics | `scores`, `comparison`, `time_test`, `f1_intervals` | R | Permutation test, block bootstrap |
 | Explanation | `proximity`, `campaigns`, `drift` | R | Neighbours, sampling rate, feature drift |
 | Product | `claims`, `report` | R, Quarto | The build stops if the conclusions no longer hold |

@@ -67,7 +67,7 @@ p = pipeline {
     serializer = ^ipc
   )
 
-  -- 5. Detectors in parallel: five on features, one on raw curves ------------------
+  -- 5. Detectors in parallel: six on features, one on raw curves -------------------
   pred_logistic = pyn(
     command = <{ predict_variants(features, features_5s, splits, "logistic", feature_names(), seed=2137) }>,
     functions = ["src/features.py", "src/detectors.py"],
@@ -98,6 +98,16 @@ p = pipeline {
     deserializer = [features: ^ipc, features_5s: ^ipc, splits: ^ipc],
     serializer = ^ipc
   )
+  -- Control: is it the raw curve that helps, or only the normalisation?
+  pred_normalised = pyn(
+    command = <{
+predict_variants(build_normalised_features(curves, 256), build_normalised_features(curves_5s, 256),
+                 splits, "xgboost", feature_names(), seed=2137, label="xgboost_normalised")
+    }>,
+    functions = ["src/features.py", "src/detectors.py"],
+    deserializer = [curves: ^ipc, curves_5s: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
   -- Two nodes, so that the slowest detector runs in parallel with itself
   pred_raw = pyn(
     command = <{ predict_splits(curves, splits, "raw_cnn", "as_sampled", curve_names(256), seed=2137, scale=False) }>,
@@ -115,7 +125,7 @@ p = pipeline {
   -- 6. Statistics in R ---------------------------------------------------------
   scores = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_raw, pred_raw_5s) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s) |>
         lapply(function(predictions) score_predictions(label_predictions(predictions, features, splits))) |>
         dplyr::bind_rows()
     }>,
@@ -126,6 +136,7 @@ p = pipeline {
       pred_xgboost: ^ipc,
       pred_network: ^ipc,
       pred_isolation: ^ipc,
+      pred_normalised: ^ipc,
       pred_raw: ^ipc,
       pred_raw_5s: ^ipc,
       features: ^ipc,
@@ -147,7 +158,7 @@ p = pipeline {
   )
   f1_intervals = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_raw, pred_raw_5s) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s) |>
         lapply(function(predictions) {
           originals <- predictions[!grepl("-control-", predictions$split), ]
           bootstrap_f1(label_predictions(originals, features, splits),
@@ -162,6 +173,7 @@ p = pipeline {
       pred_xgboost: ^ipc,
       pred_network: ^ipc,
       pred_isolation: ^ipc,
+      pred_normalised: ^ipc,
       pred_raw: ^ipc,
       pred_raw_5s: ^ipc,
       features: ^ipc,

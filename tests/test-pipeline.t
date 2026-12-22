@@ -7,7 +7,7 @@ assert(expect_pipeline(p))
 assert(expect_nodes(p, [
   "segments", "published_features", "features", "features_5s", "feature_audit", "splits",
   "pred_logistic", "pred_forest", "pred_xgboost", "pred_network", "pred_isolation",
-  "curves", "curves_5s", "pred_raw", "pred_raw_5s",
+  "curves", "curves_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
   "scores", "comparison", "time_test", "f1_intervals",
   "proximity", "campaigns", "drift", "claims", "report"
 ]))
@@ -16,6 +16,7 @@ assert(expect_dependency(p, "published_features", "feature_audit"))
 assert(expect_dependency(p, "splits", "pred_network"))
 assert(expect_dependency(p, "pred_network", "scores"))
 assert(expect_dependency(p, "curves", "pred_raw"))
+assert(expect_dependency(p, "curves", "pred_normalised"))
 assert(expect_dependency(p, "curves_5s", "pred_raw_5s"))
 assert(expect_dependency(p, "pred_raw_5s", "scores"))
 assert(expect_dependency(p, "claims", "report"))
@@ -42,9 +43,9 @@ assert(expect_nrow(read_node(p.curves_5s), 2123))
 splits = read_node(p.splits)
 assert(expect_nrow(splits, 201 * 2123))
 
--- 6 detectors x 2 variants x 201 splits x 2 scopes
+-- 7 detectors x 2 variants x 201 splits x 2 scopes
 scores = read_node(p.scores)
-assert(expect_nrow(scores, 6 * 2 * 201 * 2))
+assert(expect_nrow(scores, 7 * 2 * 201 * 2))
 assert(expect_no_na(scores, "f1"))
 assert(expect_gte(min(pull(scores, "auc_pr")), 0.0))
 assert(expect_lte(max(pull(scores, "auc_pr")), 1.0))

@@ -7,6 +7,7 @@ Rules for AI agents and people working in this repository. Read
 
 Random splits overstate how well anomaly detectors work on *later* telemetry.
 Each time split is compared with 99 random splits of identical composition.
+Detectors on the published features lose much; detectors on normalised segments lose little.
 Anything that weakens that comparison breaks the project, even if tests pass.
 
 ## 2. Environment
@@ -29,6 +30,7 @@ Anything that weakens that comparison breaks the project, even if tests pass.
 - NEVER choose a model setting by looking at `scores`, `comparison` or the report.
   Use cross-validation inside the published training set.
 - NEVER replace the matched controls with plain random splits: channel x class counts must match.
+- NEVER credit the raw-curve network's result to deep learning alone: XGBoost on normalised features does nearly as well.
 - NEVER describe the published-vs-months-ahead difference as "the effect of time".
   Only time split vs matched controls isolates it.
 

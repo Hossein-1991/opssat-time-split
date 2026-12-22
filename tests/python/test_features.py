@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 from features import (
-    build_curves, build_features, count_peaks, curve_names, epoch_seconds, feature_names,
+    build_curves, build_features, build_normalised_features,
+    count_peaks, curve_names, epoch_seconds, feature_names,
     harmonise_sampling, moving_average, resample_curve, segment_features,
 )
 
@@ -148,6 +149,23 @@ def test_build_curves_has_one_complete_row_per_segment(telemetry, published):
     assert curves["segment"].tolist() == published["segment"].tolist()
     assert curves["anomaly"].tolist() == published["anomaly"].tolist()
     assert np.isfinite(curves[list(curve_names(256))].to_numpy()).all()
+
+
+def test_normalised_features_ignore_level_size_and_sampling_rate():
+    # The same wave: slow and small, or five times as many readings, larger and higher.
+    slow = toy_segments(5, 60, segment=1, value=np.sin(np.arange(60) * 5 / 20))
+    fast = toy_segments(1, 296, segment=2, value=7 + 100 * np.sin(np.arange(296) / 20))
+    rows = build_normalised_features(build_curves(pd.concat([slow, fast]), 256), 256)
+    for name in ("len", "duration", "mean", "n_peaks", "smooth10_n_peaks"):
+        assert rows[name][0] == pytest.approx(rows[name][1], abs=0.01), name
+    for name in ("var", "skew", "kurtosis"):
+        assert rows[name][0] == pytest.approx(rows[name][1], abs=0.02), name
+
+
+def test_normalised_features_of_a_constant_segment_are_finite():
+    flat = toy_segments(1, 20, value=np.ones(20))
+    rows = build_normalised_features(build_curves(flat, 64), 64)
+    assert np.isfinite(rows.to_numpy(dtype=float)).all()
 
 
 # --- Bad input fails loudly -----------------------------------------------------

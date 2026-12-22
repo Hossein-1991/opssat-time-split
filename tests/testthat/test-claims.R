@@ -12,10 +12,10 @@ supporting <- function() {
   comparison <- expand.grid(
     design = "months_ahead", metric = "auc_pr", scope = c("all", "future"),
     variant = c("as_sampled", "harmonised"),
-    detector = c("logistic", "random_forest", "xgboost", "neural_network", "raw_cnn", "isolation_forest"),
+    detector = c("logistic", "random_forest", "xgboost", "neural_network", "raw_cnn", "xgboost_normalised", "isolation_forest"),
     stringsAsFactors = FALSE
   )
-  comparison$gap <- 0.1
+  comparison$gap <- ifelse(comparison$detector %in% c("raw_cnn", "xgboost_normalised"), 0.02, 0.1)
   list(
     time_test = time_test,
     comparison = comparison,
@@ -38,6 +38,18 @@ test_that("the build stops when a single detector contradicts the text", {
   input <- supporting()
   input$comparison$gap[1] <- -0.01
   expect_error(do.call(check_claims, input), "Every supervised detector")
+})
+
+test_that("the build stops when the raw-curve network loses as much as the others", {
+  input <- supporting()
+  input$comparison$gap[input$comparison$detector == "raw_cnn"] <- 0.2
+  expect_error(do.call(check_claims, input), "network on raw curves")
+})
+
+test_that("the build stops when normalising no longer helps", {
+  input <- supporting()
+  input$comparison$gap[input$comparison$detector == "xgboost_normalised"] <- 0.09
+  expect_error(do.call(check_claims, input), "Normalising each segment")
 })
 
 test_that("the build stops when thinning no longer shrinks the gap", {

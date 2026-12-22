@@ -13,6 +13,13 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
     comparison$design == "months_ahead" & comparison$metric == "auc_pr" &
       comparison$detector %in% c("logistic", "random_forest", "xgboost", "neural_network")
   ]
+  gap_of <- function(detector, variants = c("as_sampled", "harmonised")) {
+    gap <- comparison$gap[comparison$design == "months_ahead" & comparison$metric == "auc_pr" &
+                            comparison$scope == "all" & comparison$detector == detector &
+                            comparison$variant %in% variants]
+    stopifnot(length(gap) == length(variants))
+    gap
+  }
   claims <- list(
     "Months ahead, supervised detectors do worse than matched controls (F1, p <= 0.05)" =
       pick("months_ahead", "as_sampled", "f1", "gap") > 0.05 &&
@@ -28,6 +35,10 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
       pick("months_ahead", "harmonised", "f1", "gap") <
       pick("months_ahead", "as_sampled", "f1", "gap") &&
       pick("months_ahead", "harmonised", "auc_pr", "p_value") <= 0.05,
+    "Months ahead, the network on raw curves loses less AUC-PR than every detector on features" =
+      max(gap_of("raw_cnn")) <= 0.05 && max(gap_of("raw_cnn")) < min(supervised_gaps),
+    "Normalising each segment first removes most of XGBoost's loss (telemetry as sampled)" =
+      gap_of("xgboost_normalised", "as_sampled") < 0.5 * gap_of("xgboost", "as_sampled"),
     "Hours ahead, the average gap is at most 0.03" =
       abs(pick("chronological", "as_sampled", "f1", "gap")) <= 0.03 &&
       abs(pick("chronological", "as_sampled", "auc_pr", "gap")) <= 0.03,

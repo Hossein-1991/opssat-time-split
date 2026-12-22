@@ -153,6 +153,20 @@ def build_curves(segments, n_points):
     return pd.concat([identity, pd.DataFrame(curves, columns=curve_names(n_points))], axis=1)
 
 
+def build_normalised_features(curves, n_points):
+    """The same 18 features, computed on curves from `build_curves`.
+
+    Every curve has the same length, mean and spread, so only features that
+    describe its shape still vary. This separates the effect of normalising a
+    segment from the effect of learning from the raw curve. A constant curve
+    has no skew or kurtosis; both are set to 0.
+    """
+    clock = np.arange(n_points, dtype=float)
+    values = curves[list(curve_names(n_points))].to_numpy()
+    features = pd.DataFrame([segment_features(curve, clock, 1) for curve in values])
+    return pd.concat([curves[["segment", "anomaly"]], features.fillna(0.0)], axis=1)
+
+
 def harmonise_sampling(segments, step):
     """Thin every segment to one sample per `step` seconds.
 
