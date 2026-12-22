@@ -1,0 +1,54 @@
+[project]
+name = "opssat-time-split"
+description = "Do satellite anomaly detectors survive the future? OPSSAT-AD, random split vs time split"
+authors = ["Hossein Salahshoor Gavalan"]
+
+[dependencies]
+# T packages this project depends on
+# Format: package = { git = "repository-url", tag = "version" }
+# Example:
+# stats = { git = "https://github.com/t-lang/stats", tag = "v0.56.1" }
+
+[r-dependencies]
+# R packages this project depends on
+# Example:
+packages = ["arrow", "dplyr", "tidyr", "ggplot2", "patchwork", "knitr", "rmarkdown", "jsonlite", "testthat", "scales"]
+
+[py-dependencies]
+# Python packages this project depends on
+# version = "python314"
+# Example:
+packages = ["numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "torch", "pytest", "ipykernel", "nbclient", "nbformat", "pyyaml"]
+
+[jl-dependencies]
+# Julia packages this project depends on
+# version = "lts"
+# Example:
+# packages = ["DataFrames", "CSV"]
+packages = []
+
+[visualization-tool]
+# Optional plot opener used by `show_plot()`
+# Example:
+# command = "xdg-open"
+command = ""
+
+[additional-tools]
+# Additional Nix packages for the project (e.g., git, awk, jq, quarto)
+# If quarto is listed here, run `t update` and then `nix develop` to
+# provision `_extensions/tlang` automatically from the T flake so Quarto
+# can render `{t}` chunks.
+packages = ["quarto", "which"]
+
+[latex]
+# LaTeX packages (starts from scheme-small, add packages here)
+# Example: packages = ["amsmath", "blindtext"]
+packages = []
+
+[t]
+# Minimum T language version required
+min_version = "0.56.1"
+
+[license]
+# Project license acronym
+name = "MIT"

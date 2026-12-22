@@ -1,0 +1,4 @@
+body, h1, h2, h3, .quarto-title, #TOC { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Liberation Sans", sans-serif; }
+body { font-size: 1.02rem; line-height: 1.6; }
+table { font-size: 0.93rem; font-variant-numeric: tabular-nums; }
+caption, figcaption, .quarto-float-caption { color: #666666; font-size: 0.92rem; text-align: left !important; }

@@ -1,0 +1,139 @@
+"""Oracles for the features: hand calculations and the authors' own file."""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from features import (
+    build_features, count_peaks, epoch_seconds, feature_names,
+    harmonise_sampling, moving_average, segment_features,
+)
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+
+
+@pytest.fixture(scope="module")
+def telemetry():
+    return pd.read_csv(DATA / "segments.csv")
+
+
+@pytest.fixture(scope="module")
+def ours(telemetry):
+    return build_features(telemetry)
+
+
+@pytest.fixture(scope="module")
+def published():
+    return pd.read_csv(DATA / "dataset.csv").sort_values("segment", ignore_index=True)
+
+
+def toy_segments(sampling, n, segment=1, value=None):
+    start = pd.Timestamp("2022-01-01", tz="UTC")
+    return pd.DataFrame({
+        "channel": "C", "segment": segment, "anomaly": 0, "train": 1,
+        "sampling": sampling,
+        "timestamp": [(start + pd.Timedelta(seconds=sampling * i)).isoformat() for i in range(n)],
+        "value": np.arange(n, dtype=float) if value is None else value,
+    })
+
+
+# --- Hand-calculated oracle -------------------------------------------------
+
+def test_segment_features_by_hand():
+    # Values 0, 1, 0, 3 at t = 0, 5, 10, 20 s. Mean 1, variance (1+0+1+4)/4 = 1.5.
+    # First differences 1, -1, 3: mean 1, variance (0+4+4)/3 = 8/3.
+    # Second differences -2, 4: mean 1, variance 9.
+    # Third central moment (-1 + 0 - 1 + 8)/4 = 1.5, so skew = 1.5 / 1.5**1.5.
+    # Fourth central moment (1 + 0 + 1 + 16)/4 = 4.5, so excess kurtosis = 4.5/2.25 - 3 = -1.
+    result = segment_features(np.array([0.0, 1.0, 0.0, 3.0]), np.array([0.0, 5.0, 10.0, 20.0]), 5)
+    expected = {
+        "mean": 1.0, "var": 1.5, "std": 1.5 ** 0.5, "len": 4, "duration": 20,
+        "len_weighted": 20, "gaps_squared": 25 + 25 + 100, "var_div_duration": 0.075,
+        "var_div_len": 0.375, "diff_var": 8 / 3, "diff2_var": 9.0,
+        "skew": 1.5 ** -0.5, "kurtosis": -1.0, "n_peaks": 1,
+    }
+    for name, value in expected.items():
+        assert result[name] == pytest.approx(value, rel=1e-12), name
+
+
+def test_count_peaks_ignores_ripples_below_ten_percent_of_range():
+    assert count_peaks(np.array([0, 10, 0, 0.5, 0, 10, 0])) == 2
+
+
+# --- Golden dataset: the authors' published features --------------------------
+
+@pytest.mark.parametrize("name", [n for n in feature_names() if not n.startswith("smooth")])
+def test_matches_published_file(ours, published, name):
+    np.testing.assert_array_equal(ours["segment"], published["segment"])
+    np.testing.assert_allclose(ours[name], published[name], rtol=1e-6, atol=1e-15)
+
+
+@pytest.mark.parametrize("name", ["smooth10_n_peaks", "smooth20_n_peaks"])
+def test_smoothed_peak_counts_match_except_at_ties(ours, published, name):
+    # On 12 of 4,246 counts the authors' np.convolve rounding decides whether a
+    # flat top is one peak or two. Correct rounding gives a different count.
+    different = ours[name].to_numpy() != published[name].to_numpy()
+    assert different.sum() == 6
+    assert np.abs(ours[name] - published[name]).max() <= 2
+
+
+def test_identity_columns_match_published_file(ours, published):
+    for mine, theirs in {"anomaly": "anomaly", "published_train": "train",
+                         "channel": "channel", "sampling": "sampling"}.items():
+        assert ours[mine].tolist() == published[theirs].tolist()
+
+
+# --- Reference implementation --------------------------------------------------
+
+@pytest.mark.parametrize("window", [10, 20])
+@pytest.mark.parametrize("n", [5, 15, 40, 301])
+def test_moving_average_agrees_with_numpy(window, n):
+    values = np.random.default_rng(1).normal(size=n)
+    reference = np.convolve(values, np.ones(window) / window, mode="same")
+    np.testing.assert_allclose(moving_average(values, window), reference, atol=1e-12)
+
+
+# --- Invariants ----------------------------------------------------------------
+
+def test_shifting_the_signal_only_moves_the_mean():
+    seconds = np.arange(50.0)
+    values = np.random.default_rng(2).normal(size=50)
+    before, after = (segment_features(v, seconds, 1) for v in (values, values + 7))
+    assert after["mean"] == pytest.approx(before["mean"] + 7)
+    for name in ("var", "kurtosis", "skew", "diff_var", "n_peaks"):
+        assert after[name] == pytest.approx(before[name], rel=1e-9), name
+
+
+def test_harmonise_keeps_every_fifth_sample_and_is_idempotent():
+    fast = toy_segments(sampling=1, n=23)
+    once = harmonise_sampling(fast, 5)
+    assert once["value"].tolist() == [0, 5, 10, 15, 20]
+    pd.testing.assert_frame_equal(harmonise_sampling(once, 5), once)
+
+
+def test_harmonise_leaves_slow_segments_and_its_input_alone(telemetry):
+    before = telemetry.copy()
+    result = harmonise_sampling(telemetry, 5)
+    pd.testing.assert_frame_equal(telemetry, before)
+    slow = telemetry[telemetry["sampling"] == 5]
+    assert (result["segment"].isin(slow["segment"])).sum() == len(slow)
+    assert set(result["segment"]) == set(telemetry["segment"])
+
+
+# --- Bad input fails loudly -----------------------------------------------------
+
+def test_errors():
+    with pytest.raises(ValueError, match="too short"):
+        segment_features(np.zeros(3), np.arange(3.0), 1)
+    with pytest.raises(ValueError, match="same length"):
+        segment_features(np.zeros(5), np.arange(4.0), 1)
+    with pytest.raises(ValueError, match="finer"):
+        harmonise_sampling(toy_segments(sampling=5, n=6), 1)
+    with pytest.raises(ValueError, match="not constant"):
+        build_features(toy_segments(1, 6).assign(anomaly=[0, 0, 0, 1, 1, 1]))
+    with pytest.raises(ValueError, match="not increasing"):
+        build_features(toy_segments(1, 6).iloc[::-1])
+    with pytest.raises(ValueError):
+        epoch_seconds(["not a date"])

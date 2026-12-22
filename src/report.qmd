@@ -1,0 +1,199 @@
+---
+title: "Do satellite anomaly detectors survive the future?"
+subtitle: "Random against time-based evaluation on ESA's OPS-SAT telemetry"
+author: "Hossein Salahshoor Gavalan"
+lang: en
+format:
+  html:
+    embed-resources: true
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    fig-dpi: 200
+    fig-width: 9
+    fig-align: center
+    css: report.css
+execute:
+  echo: false
+  warning: false
+  message: false
+knitr:
+  opts_chunk:
+    dev: png
+---
+
+```{r}
+#| label: setup
+source("plots.R")
+features <- arrow::read_ipc_file(read_node("features"))
+audit <- arrow::read_ipc_file(read_node("feature_audit"))
+scores <- arrow::read_ipc_file(read_node("scores"))
+comparison <- arrow::read_ipc_file(read_node("comparison"))
+time_test <- arrow::read_ipc_file(read_node("time_test"))
+intervals <- arrow::read_ipc_file(read_node("f1_intervals"))
+proximity <- arrow::read_ipc_file(read_node("proximity"))
+campaigns <- arrow::read_ipc_file(read_node("campaigns"))
+drift <- arrow::read_ipc_file(read_node("drift"))
+claims <- arrow::read_ipc_file(read_node("claims"))
+stopifnot(all(claims$holds))
+
+june <- campaigns[campaigns$campaign == "June 2022", ]
+
+num <- function(x, digits = 2) formatC(x, digits = digits, format = "f")
+pct <- function(x) paste0(round(100 * x), "%")
+test_of <- function(design, variant, metric) {
+  row <- time_test[time_test$design == design & time_test$variant == variant & time_test$metric == metric, ]
+  stopifnot(nrow(row) == 1)
+  row
+}
+share_near <- function(design, kind) {
+  proximity$share[proximity$design == design & proximity$kind == kind]
+}
+f1_of <- function(detector, design, variant = "as_sampled") {
+  intervals$f1[intervals$detector == detector & intervals$design == design & intervals$variant == variant]
+}
+control_f1 <- function(detector, design, variant = "as_sampled") {
+  comparison$control_mean[comparison$detector == detector & comparison$design == design &
+    comparison$variant == variant & comparison$metric == "f1" & comparison$scope == "all"]
+}
+raw <- test_of("months_ahead", "as_sampled", "auc_pr")
+thin <- test_of("months_ahead", "harmonised", "auc_pr")
+raw_f1 <- test_of("months_ahead", "as_sampled", "f1")
+thin_f1 <- test_of("months_ahead", "harmonised", "f1")
+losses <- comparison[comparison$design == "months_ahead" & comparison$variant == "as_sampled" &
+  comparison$scope == "all" & comparison$metric == "auc_pr" & comparison$detector != "isolation_forest", ]
+losses <- losses[order(-losses$gap), ]
+hours <- time_test[time_test$design == "chronological" & time_test$metric %in% c("f1", "auc_pr"), ]
+near_f1 <- test_of("chronological", "as_sampled", "f1")
+```
+
+## Summary {.unnumbered}
+
+Anomaly detectors for satellites are usually scored on a random split of past data. In operation they have to judge telemetry that does not exist yet. On the OPSSAT-AD benchmark, that difference matters:
+
+- **Months ahead, performance drops clearly.** Trained on January and February and tested on June, four supervised detectors average an F1 of `r num(raw_f1$time_value)`. Random splits with the same size and mix average `r num(raw_f1$control_mean)`. For AUC-PR the figures are `r num(raw$time_value)` and `r num(raw$control_mean)`.
+- **About a third of that drop goes with a change in sampling rate.** Most channels went from one reading every 5 seconds to one every second. After thinning June to 5 seconds, the AUC-PR gap shrinks from `r num(raw$gap)` to `r num(thin$gap)`, but it does not close.
+- **Hours ahead, performance holds.** When the training data already includes the start of the June recording, the average F1 is `r num(near_f1$time_value)`, against `r num(near_f1$control_mean)` for the controls.
+
+A random split therefore answers "how well does this work under conditions I have already seen?" It does not answer "how well will it work after conditions change?"
+
+## The question
+
+OPSSAT-AD holds `r format(nrow(features), big.mark = ",")` labelled segments of telemetry from nine channels of OPS-SAT, a small satellite operated by ESA (Ruszczak et al., 2025). Its authors split the segments into training and test sets by stratified random sampling. Their best model, a neural network, reaches an F1 of 0.946.
+
+The timestamps show why this deserves a second look. The recordings come from two short campaigns, and segments often follow each other within seconds. In the published split, `r pct(share_near("published", "original"))` of test segments have a training segment from the same channel at most one minute away.
+
+```{r}
+#| label: fig-timeline
+#| fig-cap: "Every segment in the dataset, by channel and start time. Each tick is one segment."
+#| fig-height: 4.2
+plot_timeline(features, "2022-03-01")
+```
+
+## How the comparison works
+
+**Two time-based splits.** Both train only on the past.
+
+- **Months ahead:** train on January and February, test on June.
+- **Hours ahead:** train on the oldest 1,594 segments, test on the newest 529. These are the sizes of the published split. The cut falls on 2 June, so training includes the first hours of the June campaign.
+
+**Matched controls.** A time split also changes the amount of training data, the share of anomalies and the mix of channels. To separate those effects from time itself, each time split is compared with 99 random splits that have *exactly* the same number of segments per channel and class on each side. Only the time order differs.
+
+**One change at a time.** The whole experiment runs twice: on the telemetry as sampled, and with every segment thinned to one reading per 5 seconds.
+
+**Detectors.** Logistic regression, random forest, gradient boosting and a neural network (two hidden layers, batch normalisation, dropout, mean of three networks) learn from labels. An isolation forest does not. All use the authors' 18 features. Settings are defaults or were fixed using training data only, and no threshold is tuned.
+
+## Results
+
+```{r}
+#| label: fig-aucpr
+#| fig-cap: "AUC-PR for each detector. AUC-PR measures how well anomalies are ranked above normal segments and needs no threshold. Where the diamond lies left of the blue range, the time split is harder than nearly all matched random splits."
+#| fig-height: 5
+plot_comparison(comparison, "auc_pr", "AUC-PR (higher is better)")
+```
+
+Months ahead, all four supervised detectors fall well below their controls. On the telemetry as sampled, `r tolower(detector_labels()[losses$detector[1]])` loses most (`r num(losses$gap[1])`) and `r tolower(detector_labels()[losses$detector[4]])` least (`r num(losses$gap[4])`). Hours ahead, they stay close to their controls: the average gap is at most `r num(max(hours$gap), 3)`, although some of these small gaps are larger than chance alone would give (@tbl-test). The isolation forest is weak everywhere, so its changes say little.
+
+```{r}
+#| label: tbl-test
+#| tbl-cap: "Mean over the four supervised detectors. The p-value is the share of matched splits, counting the time split itself, that score as low as the time split. With 99 controls it cannot go below 0.01."
+time_test[time_test$metric %in% c("f1", "auc_pr"), ] |>
+  dplyr::arrange(dplyr::desc(design), variant, dplyr::desc(metric)) |>
+  dplyr::transmute(
+    Split = design_labels()[design], Telemetry = variant_labels()[variant],
+    Metric = c(f1 = "F1", auc_pr = "AUC-PR")[metric],
+    `Time split` = num(time_value, 3), `Matched controls` = num(control_mean, 3),
+    Gap = num(gap, 3), `p-value` = num(p_value)
+  ) |>
+  knitr::kable(align = "lllrrrr")
+```
+
+**Is June simply harder?** No. When the controls are scored on their June test segments only, they still do much better than the detectors that never saw June:
+
+```{r}
+#| label: tbl-june
+#| tbl-cap: "AUC-PR on June segments only, telemetry as sampled."
+comparison[comparison$design == "months_ahead" & comparison$scope == "future" &
+             comparison$metric == "auc_pr" & comparison$variant == "as_sampled", ] |>
+  dplyr::arrange(match(detector, names(detector_labels()))) |>
+  dplyr::transmute(
+    Detector = detector_labels()[detector], `Trained on Jan/Feb only` = num(time_value),
+    `Controls, which saw some June data` = num(control_mean),
+    `95% range of controls` = paste(num(control_low), "to", num(control_high))
+  ) |>
+  knitr::kable(align = "lrrr")
+```
+
+**How the F1 scores compare with the published split.** The published split has more training data than the months-ahead split, so the two columns should not be subtracted directly. For the neural network, F1 goes from `r num(f1_of("neural_network", "published"))` on the published split to `r num(control_f1("neural_network", "months_ahead"))` on the matched controls, and to `r num(f1_of("neural_network", "months_ahead"))` months ahead. Only the second step comes from testing on a later period.
+
+```{r}
+#| label: tbl-f1
+#| tbl-cap: "F1 with 95% intervals, telemetry as sampled. Intervals resample 30-minute blocks of test data, because neighbouring segments are not independent. They do not cover the choice of training data."
+intervals[intervals$variant == "as_sampled", ] |>
+  dplyr::mutate(cell = paste0(num(f1), " (", num(f1_low), " to ", num(f1_high), ")")) |>
+  dplyr::select(detector, design, cell) |>
+  tidyr::pivot_wider(names_from = design, values_from = cell) |>
+  dplyr::arrange(match(detector, names(detector_labels()))) |>
+  dplyr::transmute(Detector = detector_labels()[detector], `Published split` = published,
+                   `Hours ahead` = chronological, `Months ahead` = months_ahead) |>
+  knitr::kable(align = "lrrr")
+```
+
+## Why does it happen?
+
+**The sampling rate changed.** In January and February every channel was read every 5 seconds. In June, `r sum(june$sampling == 1)` of the `r nrow(june)` recorded channels were read every second. A June segment of the same duration therefore has five times as many readings, and features such as `len`, `diff_var` and `diff2_peaks` change even when the satellite behaves normally.
+
+```{r}
+#| label: fig-drift
+#| fig-cap: "Drift of each feature among normal segments, compared within channels. 0 means the same distribution in both campaigns, 1 means no overlap."
+#| fig-height: 5.6
+plot_drift(drift)
+```
+
+**The rest changed too.** Thinning removes much of the drift in the difference-based features, but segment durations, means and variances still differ. That fits the gap that remains. This analysis cannot say whether the satellite, its environment or the labelling changed.
+
+**Close neighbours are not the main problem.** One might expect the random split to look good simply because test segments sit right beside training segments. The hours-ahead split speaks against that. Only `r pct(share_near("chronological", "time"))` of its test segments have a training neighbour within a minute, against `r pct(share_near("chronological", "control"))` in its controls, and the average scores barely differ. What seems to matter is whether the training data covers the *conditions* of the test period.
+
+## Checks on the pipeline
+
+- **Features.** Recomputed from raw telemetry, `r sum(audit$n_different == 0)` of 18 features match the authors' file in all `r format(audit$n_segments[1], big.mark = ",")` segments. The two smoothed peak counts differ in `r sum(audit$n_different)` of `r format(2 * audit$n_segments[1], big.mark = ",")` values, where rounding in the last digit decides whether a flat top is one peak or two.
+- **Published result.** On the authors' feature file, logistic regression gives an F1 of 0.800, as in their Table 3. On the recomputed features it gives `r num(f1_of("logistic", "published"), 3)`. The reason is `smooth10_n_peaks`: it is almost constant among normal segments, so after scaling, a difference of one peak becomes about 20 standard deviations.
+- **Conclusions.** The build stops if a rerun no longer supports any of these `r nrow(claims)` statements:
+
+```{r}
+#| results: asis
+cat(paste0("    - ", claims$claim, collapse = "\n"))
+```
+
+## Limits
+
+- **One change of conditions.** The data covers one satellite and one jump, from February to June. The size of the drop may be different elsewhere. The p-values show that time order matters in this dataset, not that other missions would see the same.
+- **A short June campaign.** The June data covers about 15 hours. "Hours ahead" is tested on a single day.
+- **More anomalies in June.** `r pct(sum(campaigns$anomalies[campaigns$campaign == "June 2022"]) / sum(campaigns$n[campaigns$campaign == "June 2022"]))` of June segments are labelled anomalous, against `r pct(sum(campaigns$anomalies[campaigns$campaign != "June 2022"]) / sum(campaigns$n[campaigns$campaign != "June 2022"]))` before. The matched controls account for the counts, but not for a possible change in the *kind* of anomaly.
+- **Not an exact copy of the published network.** The paper does not give its layer sizes or training settings, so the neural network here is similar, not identical.
+
+## Data and references {.unnumbered}
+
+Data: B. Ruszczak, *OPSSAT-AD - anomaly detection dataset for satellite telemetry*, Zenodo, [doi:10.5281/zenodo.15108715](https://doi.org/10.5281/zenodo.15108715), CC BY 4.0. Used unmodified.
+
+Paper: B. Ruszczak, K. Kotowski, D. Evans and J. Nalepa, "The OPS-SAT benchmark for detecting anomalies in satellite telemetry", *Scientific Data* 12, 710 (2025), [doi:10.1038/s41597-025-05035-3](https://doi.org/10.1038/s41597-025-05035-3).
