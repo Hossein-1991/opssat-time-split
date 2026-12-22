@@ -73,6 +73,7 @@
           pyarrow
           scipy
           scikit-learn
+          xgboost
           torch
           pytest
           ipykernel
