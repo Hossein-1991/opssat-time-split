@@ -115,7 +115,7 @@ plot_timeline(features, "2022-03-01")
 
 **Detectors on features.** Logistic regression, random forest, XGBoost and a neural network (two hidden layers, batch normalisation, dropout, mean of three networks) learn from labels. An isolation forest does not. All use the authors' 18 features.
 
-**A detector on raw curves.** A one-dimensional convolutional network gets no features at all. Each segment is resampled to 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. The network therefore sees only the *shape* of the signal, not its level, size, duration or sampling rate.
+**A detector on raw curves.** A one-dimensional convolutional network gets no features at all. Each segment is resampled to 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. The network therefore sees only the *shape* of the signal, not its level, size or duration, and hardly its sampling rate.
 
 **A control for the normalisation.** "XGBoost, normalised" computes the same 18 features on those normalised curves. It shows whether learning from the raw curve helps, or only the normalisation. This detector was added after seeing how well the raw-curve network did, so treat it as an explanation, not as a planned test.
 

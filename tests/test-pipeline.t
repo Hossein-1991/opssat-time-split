@@ -5,9 +5,10 @@ import "src/pipeline.t"
 -- Structure: catches a refactoring that breaks the graph -----------------------
 assert(expect_pipeline(p))
 assert(expect_nodes(p, [
-  "segments", "published_features", "features", "features_5s", "feature_audit", "splits",
+  "segments", "published_features", "features", "features_5s", "curves", "curves_5s",
+  "feature_audit", "splits",
   "pred_logistic", "pred_forest", "pred_xgboost", "pred_network", "pred_isolation",
-  "curves", "curves_5s", "normalised", "normalised_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
+  "normalised", "normalised_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
   "scores", "comparison", "time_test", "f1_intervals",
   "proximity", "campaigns", "drift", "claims", "report"
 ]))

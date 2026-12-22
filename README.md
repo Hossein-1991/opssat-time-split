@@ -10,15 +10,15 @@ still work on *later* telemetry.
 
 | Months ahead (train Jan/Feb, test June), AUC-PR | Trained on the past only | Matched random splits | Gap |
 |---|---:|---:|---:|
-| Four supervised detectors on the 18 published features (mean) | @A | @B | **@C** |
-| Same, with sampling rates made equal | @D | @E | @F |
-| XGBoost on 18 features of the *normalised* signal | @G | @H | **@I** |
-| Convolutional network on the *normalised raw signal* | @J | @K | **@L** |
+| Four supervised detectors on the 18 published features (mean) | 0.74 | 0.94 | **0.20** |
+| Same, with sampling rates made equal | 0.80 | 0.94 | 0.13 |
+| XGBoost on 18 features of the *normalised* signal | 0.93 | 0.96 | **0.03** |
+| Convolutional network on the *normalised raw signal* | 0.94 | 0.96 | **0.02** |
 
 - **The published features do not survive the change of conditions.** Between February and June the sampling
   rate, duration and level of the signals changed, and the features carry those changes into the model.
 - **Normalising each segment first fixes most of it**, for XGBoost and for a neural network on the raw curve.
-- **Hours ahead** (within June) there is hardly any loss: @M against @N.
+- **Hours ahead** (within June) there is hardly any loss: 0.96 against 0.97.
 
 The [report](#reproduce-it) has the details and limits.
 
@@ -82,7 +82,7 @@ The first rows of `data/segments.csv`:
 
 **Step 2b: or the curve itself.** For the convolutional network, each segment is stretched or squeezed to
 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. Only the *shape* is left:
-the network cannot see how strong the signal was, how long it lasted or how often it was read.
+the network cannot see how strong the signal was or how long it lasted, and can hardly tell how often it was read.
 
 ### When was it recorded?
 
