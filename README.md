@@ -2,21 +2,6 @@
 
 [![Test and build](https://github.com/Hossein-1991/opssat-time-split/actions/workflows/pipeline.yml/badge.svg)](https://github.com/Hossein-1991/opssat-time-split/actions/workflows/pipeline.yml)
 
-A reproducible pipeline in **T**, **Python** and **R**, with everything pinned by **Nix**.
-It tests whether anomaly detectors scored on a random split of ESA's OPS-SAT telemetry
-still work on *later* telemetry.
-
-**Answer:** hours ahead, yes. Months ahead, it depends on what the detector is shown.
-
-| Months ahead (train Jan/Feb, test June), AUC-PR | Trained on the past only | Matched random splits | Gap |
-|---|---:|---:|---:|
-| Four supervised detectors on the 18 published features (mean) | 0.74 | 0.94 | **0.20** |
-| Same, with sampling rates made equal | 0.80 | 0.94 | 0.13 |
-| XGBoost on 18 features of the *normalised* signal | 0.93 | 0.96 | **0.03** |
-| Straight line on the *normalised raw signal*, no training | 0.91 | 0.93 | 0.02 |
-| CNN on the *normalised raw signal* | 0.94 | 0.96 | **0.02** |
-| **GRU on the *normalised raw signal*** | **0.96** | 0.97 | **0.01** |
-
 - **The published features do not survive the change of conditions.** Between February and June the sampling
   rate, duration and level of the signals changed, and the features carry those changes into the model.
 - **Normalising each segment first fixes most of it**, for XGBoost and for networks on the raw curve.
