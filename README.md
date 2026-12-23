@@ -23,6 +23,11 @@ The GRU was compared with 10 random splits, all others with 99. The [report](#se
 | `data/segments.csv` | Raw time series, 303,493 rows | one sensor reading at one moment |
 | `data/dataset.csv` | The authors' table, 2,123 rows | one whole segment, described by 18 features |
 
+**Why does one file have 303,493 rows and the other 2,123?** Many readings make one segment. Segment 85 has 174 rows
+in `segments.csv`, one per second, but only one row in `dataset.csv`. There are 2,123 time series in total, with 143
+readings each on average; the shortest has 8 and the longest 1,040. The label belongs to the whole segment, not to
+single readings.
+
 The pipeline starts from the time series and computes the 18 features itself.
 The authors' table is used to check them.
 
@@ -69,9 +74,64 @@ The first rows of `data/segments.csv`:
 
 </details>
 
-**Step 2b: or the curve itself.** For the detectors on curves, each segment is stretched or squeezed to
-256 evenly spaced points, then centred and scaled by its own mean and standard deviation. Only the *shape* is left:
-they cannot see how strong the signal was or how long it lasted, and can hardly tell how often it was read.
+### What the GRU and the CNN see
+
+They get no features. They get the **whole segment**, from its first to its last reading, as 256 numbers, and
+return one number: the probability that the segment is an anomaly. They do not say *where* in the segment the problem is.
+The straight line gets the same 256 numbers. Two things happen to a segment first.
+
+**1. Resizing to 256 points.** A GRU gets a list of numbers and does not know how much time lies between them. The same
+10-second signal therefore looks different when it is read more often:
+
+| | The list the GRU would get | Resized to 5 points |
+|---|---|---|
+| One reading every 5 seconds, as in January | `2, 4, 8` | `2, 3, 4, 6, 8` |
+| One reading every second, as in most June signals | `2, 2.4, 2.8, 3.2, 3.6, 4, 4.8, 5.6, 6.4, 7.2, 8` | `2, 3, 4, 6, 8` |
+
+Resizing reads the signal at evenly spaced moments. Where a moment falls between two readings, it takes the
+value on the straight line between them: at 2.5 seconds, halfway between 2 and 4, that is 3. The project uses 256 points instead of 5.
+
+| Segments | Number | Effect |
+|---|---:|---|
+| Shorter than 256 readings | 1,748 | Points are filled in. This adds no new information. |
+| Longer than 256 readings | 371 | Some detail is lost. A spike of a single reading can disappear. |
+| Exactly 256 readings | 4 | Almost no change |
+
+**2. Normalising.** Subtract the segment's own mean, then divide by its own standard deviation:
+
+| | Before | After |
+|---|---|---|
+| Signal A | `10, 10, 10, 20, 10` | `-0.5, -0.5, -0.5, 2, -0.5` |
+| Signal B | `1000, 1000, 1000, 2000, 1000` | `-0.5, -0.5, -0.5, 2, -0.5` |
+
+Both signals are now the same. The GRU cannot know that one was around 10 and the other around 1000. What is left is the
+pattern "flat, jump, back". This project calls that pattern the **shape**. How strong the signal was and how long it
+lasted are no longer visible.
+
+The code is `resample_curve()` in [`src/features.py`](src/features.py).
+
+### Does a GRU need resizing?
+
+A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on four versions of the input:
+
+| What the GRU reads | Published split | Hours ahead | Months ahead |
+|---|---:|---:|---:|
+| **256 points, normalised** (used in this project) | **0.98** | **0.99** | **0.95** |
+| Original length, normalised | 0.97 | 0.98 | 0.91 |
+| Original length, one reading per 5 seconds, normalised | 0.97 | 0.98 | 0.91 |
+| Original length, **not** normalised per segment | 0.98 | 0.97 | **0.87** |
+
+AUC-PR, mean of 5 random seeds for months ahead and 3 for the others.
+
+- **Resizing helps, most of all months ahead.** There, each of the five seeds was better with resizing than any seed without it.
+- **Normalising helps too.** Without it, the GRU looks almost as good as the best one on the published random
+  split, but it is clearly the weakest on June. The random split hides the problem.
+- **Equal sampling alone is not the explanation.** Keeping one reading per 5 seconds at the original length
+  does not help. So this test shows *that* resizing works here, not exactly why.
+
+One caution: the training settings were chosen for the resized input, which may favour it a little. The script and
+all 44 results are in [`experiments/`](experiments/). They use the pinned software, but are not part of the pipeline,
+because they take about three hours.
 
 ### When was it recorded?
 
@@ -270,6 +330,9 @@ opssat-time-split/
 │   ├── make_table.py             #   turns the JSON file into results.csv
 │   ├── results.csv               #   the table the report shows
 │   └── README.md                 #   how the run was done
+├── experiments/                  # a side test, run by hand
+│   ├── gru_original_length.py    #   does the GRU need curves of equal length?
+│   └── gru_original_length.csv   #   its 44 results
 ├── tests/
 │   ├── python/                   #   tests of features, splits, detectors and the Colab table
 │   ├── testthat/                 #   tests of the R functions
