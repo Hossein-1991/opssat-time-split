@@ -259,211 +259,52 @@ GitHub Actions runs all of this on every push. [`AGENTS.md`](AGENTS.md) sets the
 
 ## Code map
 
-All logic is in small functions in `src/`. `src/pipeline.t` only connects them. New here? Read the files in this order:
-[`pipeline.t`](src/pipeline.t) → [`splits.py`](src/splits.py) → [`detectors.py`](src/detectors.py) →
-[`compare.R`](src/compare.R) → [`report.qmd`](src/report.qmd).
-
-```mermaid
-flowchart TB
-  data[("data/<br>raw telemetry")] --> features["features.py<br>signals to 18 numbers or a curve"]
-  features --> splits["splits.py<br>who trains, who is tested"]
-  features --> detectors["detectors.py<br>train and predict"]
-  splits --> detectors
-  detectors --> metrics["metrics.R<br>F1, AUC-PR, AUC-ROC"]
-  metrics --> compare["compare.R<br>time split against controls"]
-  features --> audit["audit.R<br>same as the authors' features?"]
-  features & splits --> context["context.R<br>why is June harder?"]
-  compare & audit & context --> claims["claims.R<br>do the conclusions still hold?"]
-  claims --> report["report.qmd + plots.R<br>the report"]
-  compare & context --> report
-  colab[("colab/results.csv")] --> report
-
-  classDef py fill:#dbeafc,stroke:#257de0,color:#191919
-  classDef r fill:#fde6da,stroke:#f47230,color:#191919
-  class features,splits,detectors py
-  class metrics,compare,audit,context,claims,report r
 ```
-
-Blue files are Python, orange files are R.
-
-### Where do I look to change something?
-
-| I want to... | Go to |
-|---|---|
-| add or change a feature | `segment_features()` and `feature_names()` in `features.py` |
-| add a split | `build_splits()` in `splits.py` |
-| add a detector | `fit_score()` in `detectors.py`, a `pred_*` node in `pipeline.t` (also listed in `scores` and `f1_intervals`), a name in `detector_labels()` in `plots.R` |
-| change the GRU's training | `recurrent_probability()` in `detectors.py` |
-| add a metric | `flag_metrics()` or `score_predictions()` in `metrics.R` |
-| change what the report concludes | `check_claims()` in `claims.R` together with the text in `report.qmd` |
-| add a package | `tproject.toml`, then `t update` |
-
-A new node also has to be added to the list in `tests/test-pipeline.t`.
-
-### Every function in `src/`
-
-Click a file to open its list.
-
-<details>
-<summary><b>src/pipeline.t</b>: the order of all 31 steps</summary>
-
-| Part | Nodes | Calls |
-|---|---|---|
-| 1. Read the files | `segments`, `published_features`, `gpu_results` | `read_csv()` |
-| 2. Features and curves | `features`, `features_5s`, `curves`, `curves_5s` | `features.py` |
-| 3. Check against the authors | `feature_audit` | `audit.R` |
-| 4. Splits | `splits` | `splits.py` |
-| 5. Detectors | `normalised`, `normalised_5s`, 11 `pred_*` nodes | `features.py`, `splits.py`, `detectors.py` |
-| 6. Statistics | `scores`, `comparison`, `time_test`, `f1_intervals` | `metrics.R`, `compare.R` |
-| 7. Explanations | `proximity`, `campaigns`, `drift` | `context.R` |
-| 8. Conclusions | `claims` | `claims.R` |
-| 9. Report | `report` | `report.qmd`, `plots.R`, `report.css` |
-
-Names ending in `_5s` use the telemetry thinned to one value every 5 seconds.
-
-</details>
-
-<details>
-<summary><b>src/features.py</b>: from raw signals to model inputs</summary>
-
-| Function | What it does | Used by |
-|---|---|---|
-| `build_features` | One row per segment: channel, label, start, end and the 18 features | nodes `features`, `features_5s` |
-| `segment_features` | The 18 features of one segment | `build_features`, `build_normalised_features` |
-| `feature_names` | The 18 names, in the authors' order | all detectors on features |
-| `count_peaks` | Counts peaks of at least 10% of the signal's range | `segment_features` |
-| `moving_average` | Smooths a signal, with the same rounding on every CPU | `segment_features` |
-| `build_curves` | One row per segment: 256 points of its normalised curve | nodes `curves`, `curves_5s` |
-| `resample_curve` | Stretches one segment to 256 points, mean 0, standard deviation 1 | `build_curves` |
-| `curve_names` | Column names `p000` to `p255` | all detectors on curves |
-| `build_normalised_features` | The 18 features, computed on the normalised curves | nodes `normalised`, `normalised_5s` |
-| `harmonise_sampling` | Keeps one value every 5 seconds | the `_5s` nodes |
-| `epoch_seconds` | Timestamps as seconds since 1970 | the functions above |
-
-</details>
-
-<details>
-<summary><b>src/splits.py</b>: who trains and who is tested</summary>
-
-| Function | What it does | Used by |
-|---|---|---|
-| `build_splits` | All 201 splits in one long table | node `splits` |
-| `published_split` | The authors' random split | `build_splits` |
-| `months_ahead_split` | Train before 1 March 2022, test after | `build_splits` |
-| `chronological_split` | Train on the oldest 1,594 segments, test on the rest ("hours ahead") | `build_splits` |
-| `matched_random_split` | A random control with the same count per channel and class as a time split | `build_splits` |
-| `original_splits` | Only the published and the two time splits | node `pred_gru` |
-| `first_controls` | Only the first few controls of one time split | node `pred_gru_controls` |
-
-Split names say what they are: `months_ahead-time-000` is the time split, `months_ahead-control-001` its first control.
-
-</details>
-
-<details>
-<summary><b>src/detectors.py</b>: all detectors</summary>
-
-| Function or class | What it does | Used by |
-|---|---|---|
-| `predict_variants` | Runs `predict_splits` on the original and the 5-second telemetry | most `pred_*` nodes |
-| `predict_splits` | For every split: train on its training part, predict its test part | `predict_variants`, CNN and GRU nodes |
-| `fit_score` | Chooses the detector by name; returns a score and a 0/1 alarm per segment | `predict_splits` |
-| `standardise` | Scales features using normal training segments only | `predict_splits` |
-| `network_score` | Chooses the training function for a network | `fit_score` |
-| `train_network` | The training loop shared by all networks | the three `*_probability` functions |
-| `anomaly_probability` | Turns a trained network's output into probabilities | the three `*_probability` functions |
-| `dense_probability`, `make_dense_network` | Neural network on features, average of three | name `neural_network` |
-| `convolution_probability`, `CurveNetwork` | CNN on curves | name `raw_cnn` |
-| `recurrent_probability`, `RecurrentNetwork` | **GRU on curves** | name `gru` |
-| `line_error` | How badly a straight line continues the curve; no training | name `straight_line` |
-| `as_float_tensor` | Copies a table into PyTorch's format | `train_network`, `anomaly_probability` |
-
-`logistic`, `random_forest`, `xgboost` and `isolation_forest` come from libraries and are set up directly in `fit_score`.
-
-</details>
-
-<details>
-<summary><b>src/metrics.R</b> and <b>src/compare.R</b>: scores and statistics</summary>
-
-| Function | What it does | Used by |
-|---|---|---|
-| `label_predictions` | Adds the true label and the split to each prediction | nodes `scores`, `f1_intervals` |
-| `score_predictions` | All metrics per detector and split, on the full test set and on the future part | node `scores` |
-| `flag_metrics` | F1, precision, recall and Matthews correlation | `score_predictions` |
-| `auc_pr`, `auc_roc` | How well anomalies are ranked above normal segments | `score_predictions` |
-| `compare_with_controls` | Per detector: time split against the mean and 95% range of its controls | node `comparison` |
-| `test_time_effect` | One p-value per design, from the mean of the four supervised detectors on features | node `time_test` |
-| `permutation_p` | How many controls score as low as the time split? | `test_time_effect` |
-| `supervised_detectors` | The names of those four detectors | `test_time_effect` |
-| `bootstrap_f1` | 95% interval for F1, by resampling 30-minute blocks | node `f1_intervals` |
-| `withr_seed` | Uses a fixed seed, then restores the old random state | `bootstrap_f1` |
-
-</details>
-
-<details>
-<summary><b>src/audit.R</b>, <b>src/context.R</b> and <b>src/claims.R</b>: checks and explanations</summary>
-
-| Function | What it does | Used by |
-|---|---|---|
-| `audit_features` | Counts the segments where our features differ from the authors' file | node `feature_audit` |
-| `summarise_proximity` | Share of test segments with a training segment at most a minute away | node `proximity` |
-| `nearest_train_gap` | Seconds to the closest training segment on the same channel | `summarise_proximity` |
-| `summarise_campaigns` | Segments, anomalies and sampling rate, winter against June | node `campaigns` |
-| `summarise_drift` | How far each feature moved between winter and June | node `drift` |
-| `ks_distance` | Distance between two distributions, from 0 to 1 | `summarise_drift` |
-| `check_claims` | Tests the report's 12 conclusions; **stops the build** if one is no longer true | node `claims` |
-
-</details>
-
-<details>
-<summary><b>src/report.qmd</b> and <b>src/plots.R</b>: the report</summary>
-
-`report.qmd` reads finished tables from the pipeline and trains nothing. The results in its text are filled in from those tables.
-
-| Function in `plots.R` | What it does |
-|---|---|
-| `plot_timeline` | When each segment was recorded |
-| `plot_comparison` | Time split against its controls, per detector |
-| `plot_drift` | How far each feature moved |
-| `detector_labels`, `design_labels`, `variant_labels` | Readable names for the figures |
-| `report_theme` | One look for all figures |
-
-`report.css` holds the web page's styling.
-
-</details>
-
-### The tables between the steps
-
-| Table | Rows | One row is | Main columns |
-|---|---:|---|---|
-| `segments` | 303,493 | one measurement | `segment`, `channel`, `timestamp`, `value`, `anomaly` |
-| `features` | 2,123 | one segment | `segment`, `channel`, `anomaly`, `start_s`, 18 features |
-| `curves` | 2,123 | one segment | `segment`, `anomaly`, `p000` to `p255` |
-| `splits` | 426,723 | one segment in one of 201 splits | `split`, `design`, `kind`, `rep`, `segment`, `is_train`, `future` |
-| `pred_*` | up to 326,258 | one prediction | `detector`, `variant`, `split`, `segment`, `score`, `flag` |
-| `scores` | 6,458 | one detector on one split | `detector`, `variant`, `split`, `scope`, `f1`, `auc_pr`, `auc_roc` |
-| `comparison` | 198 | one detector and metric against its controls | `time_value`, `control_mean`, `control_low`, `control_high`, `gap` |
-| `time_test` | 12 | one test | `design`, `variant`, `metric`, `gap`, `p_value` |
-| `claims` | 12 | one conclusion of the report | `claim`, `holds` |
-
-`variant` is `as_sampled` (original telemetry) or `harmonised` (thinned to 5 seconds).
-
-### Everything outside `src/`
-
-| Path | What it is |
-|---|---|
-| [`data/`](data/README.md) | The two raw files from Zenodo, never edited, with checksums |
-| [`colab/`](colab/README.md) | The GPU notebook, what it returned, and `make_table.py`, which turns that into `results.csv` |
-| `tests/python/` | Tests for `features.py`, `splits.py`, `detectors.py` and the Colab table |
-| `tests/testthat/` | Tests for `metrics.R`, `compare.R`, `context.R`, `audit.R` and `claims.R` |
-| `tests/test-pipeline.t` | Tests for the finished pipeline: its steps, row counts and value ranges |
-| `tests/fixtures/` | Reference metrics from scikit-learn, and the script that made them |
-| `docs/` | The figures in this README, and the script that draws them |
-| `tproject.toml` | The packages this project needs |
-| `flake.nix`, `flake.lock` | The exact versions, written by `t update` |
-| `Dockerfile`, `.dockerignore` | The recipe for the Docker image |
-| `.github/workflows/pipeline.yml` | What GitHub does on every push: test, build, publish the image |
-| `setup-wsl.sh` | One-command setup for Ubuntu and WSL2 |
-| `AGENTS.md`, `T-LANGUAGE-REFERENCE.md`, `.claude/` | Rules and T documentation for AI coding agents |
+opssat-time-split/
+├── src/                          # all the code of the project
+│   ├── pipeline.t                #   START HERE: the 31 steps and how they connect
+│   ├── features.py               #   raw signal -> 18 features, or a normalised curve of 256 points
+│   ├── splits.py                 #   published split, two time splits, 99 random controls for each
+│   ├── detectors.py              #   all detectors: GRU, CNN, XGBoost, straight line, ...
+│   ├── metrics.R                 #   F1, precision, recall, MCC, AUC-PR, AUC-ROC
+│   ├── compare.R                 #   time split vs controls: gap, p-value, F1 intervals
+│   ├── audit.R                   #   are our features the same as the authors' file?
+│   ├── context.R                 #   why June is harder: neighbours, sampling rate, drift
+│   ├── claims.R                  #   stops the build if a conclusion no longer holds
+│   ├── plots.R                   #   the report's figures
+│   ├── report.qmd                #   the report: text, tables and figures
+│   └── report.css                #   the report's styling
+├── data/                         # raw data from Zenodo, never edited
+│   ├── segments.csv              #   the signals: 303,493 measurements
+│   ├── dataset.csv               #   the authors' 18 features for 2,123 segments
+│   ├── SHA256SUMS                #   checksums, to prove the files are unchanged
+│   └── README.md                 #   source and licence of the data
+├── colab/                        # the extra GPU run, outside the pipeline
+│   ├── opssat_rnn_and_zero_shot.ipynb  # GRU, CNN, LSTM and Chronos-3
+│   ├── colab_results.json        #   what the notebook returned, unchanged
+│   ├── make_table.py             #   turns the JSON file into results.csv
+│   ├── results.csv               #   the table the report shows
+│   └── README.md                 #   how the run was done
+├── tests/
+│   ├── python/                   #   tests of features, splits, detectors and the Colab table
+│   ├── testthat/                 #   tests of the R functions
+│   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
+│   └── fixtures/                 #   reference metrics made with scikit-learn
+├── docs/
+│   ├── make_figures.R            #   draws the two figures of this README
+│   └── images/                   #   those two figures
+├── tproject.toml                 # the R and Python packages this project needs
+├── flake.nix, flake.lock         # exact versions of everything, for Nix
+├── Dockerfile, .dockerignore     # recipe for the Docker image
+├── .github/workflows/pipeline.yml  # GitHub: test, build, publish the Docker image
+├── setup-wsl.sh                  # one-command setup for Ubuntu and WSL2
+├── pytest.ini                    # settings for the Python tests
+├── AGENTS.md                     # rules for AI coding agents
+├── T-LANGUAGE-REFERENCE.md       # short reference of the T language
+├── .claude/                      # T instructions for AI coding agents
+├── .envrc, .vscode/, .gitignore  # small settings for direnv, VS Code and Git
+└── LICENSE                       # MIT
+```
 
 T 0.56.1 uses the whole project folder as the input of every node. Rerunning an unchanged
 project is instant, but editing any file rebuilds all nodes.
