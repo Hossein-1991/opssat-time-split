@@ -13,18 +13,18 @@ still work on *later* telemetry.
 | Four supervised detectors on the 18 published features (mean) | 0.74 | 0.94 | **0.20** |
 | Same, with sampling rates made equal | 0.80 | 0.94 | 0.13 |
 | XGBoost on 18 features of the *normalised* signal | 0.93 | 0.96 | **0.03** |
-| Straight line on the *normalised raw signal*, no training | 0.91 | @LT | @LG |
+| Straight line on the *normalised raw signal*, no training | 0.91 | 0.93 | 0.02 |
 | CNN on the *normalised raw signal* | 0.94 | 0.96 | **0.02** |
-| **GRU on the *normalised raw signal*** | **0.96** | @GT | **@GG** |
+| **GRU on the *normalised raw signal*** | **0.96** | 0.97 | **0.01** |
 
 - **The published features do not survive the change of conditions.** Between February and June the sampling
   rate, duration and level of the signals changed, and the features carry those changes into the model.
 - **Normalising each segment first fixes most of it**, for XGBoost and for networks on the raw curve.
 - **The GRU is the best detector.** On the published split it reaches an F1 of 0.95, level with the best model in the paper (0.946).
-- **A straight line without any training** beats every detector on the published features.
+- **A straight line without any training** ranks June segments better than every detector on the published features. Its alarm threshold does not carry over, though: its F1 there is only 0.65.
 - **Hours ahead** (within June) there is hardly any loss: 0.96 against 0.97.
 
-The [report](#reproduce-it) has the details and limits.
+The GRU was compared with 10 random splits, all others with 99. The [report](#see-the-results-in-one-command) has the details and limits.
 
 ## The data
 
