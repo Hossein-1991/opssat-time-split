@@ -5,7 +5,8 @@ import pandas as pd
 import pytest
 
 from splits import (
-    build_splits, chronological_split, matched_random_split, months_ahead_split,
+    build_splits, chronological_split, first_controls, matched_random_split,
+    months_ahead_split, original_splits,
 )
 
 
@@ -61,6 +62,18 @@ def test_future_flag_equals_test_set_of_time_split(toy):
     splits = build_splits(toy, "2022-03-01", n_controls=1, seed=1)
     time_rows = splits[splits["kind"] == "time"]
     assert (time_rows["future"] == 1 - time_rows["is_train"]).all()
+
+
+def test_slow_detectors_get_the_same_splits_as_the_others(toy):
+    splits = build_splits(toy, "2022-03-01", n_controls=4, seed=1)
+    assert set(original_splits(splits)["kind"]) == {"original", "time"}
+    assert original_splits(splits)["split"].nunique() == 3
+    few = first_controls(splits, "months_ahead", 2)
+    assert set(few["split"]) == {"months_ahead-control-001", "months_ahead-control-002"}
+    same = splits[splits["split"].isin(few["split"])].reset_index(drop=True)
+    pd.testing.assert_frame_equal(few, same)
+    with pytest.raises(ValueError, match="does not have"):
+        first_controls(splits, "months_ahead", 5)
 
 
 def test_errors(toy):

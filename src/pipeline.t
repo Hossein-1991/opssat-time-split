@@ -16,9 +16,11 @@ intent {
 
 p = pipeline {
 
-  -- 1. Ingest: two independent sources ---------------------------------------
+  -- 1. Ingest: three independent sources -------------------------------------
   segments = node(command = read_csv("data/segments.csv"), serializer = ^ipc)
   published_features = node(command = read_csv("data/dataset.csv"), serializer = ^ipc)
+  -- Results of a separate GPU run, shown next to ours; see colab/README.md
+  gpu_results = node(command = read_csv("colab/results.csv"), serializer = ^ipc)
 
   -- 2. Features, from the telemetry as sampled and thinned to 5 seconds -------
   features = pyn(
@@ -67,7 +69,7 @@ p = pipeline {
     serializer = ^ipc
   )
 
-  -- 5. Detectors in parallel: six on features, one on raw curves -------------------
+  -- 5. Detectors in parallel: six on features, three on raw curves -----------------
   pred_logistic = pyn(
     command = <{ predict_variants(features, features_5s, splits, "logistic", feature_names(), seed=2137) }>,
     functions = ["src/features.py", "src/detectors.py"],
@@ -131,10 +133,32 @@ p = pipeline {
     serializer = ^ipc
   )
 
+  -- Baseline without training: how badly does a straight line continue the curve?
+  pred_line = pyn(
+    command = <{ predict_variants(curves, curves_5s, splits, "straight_line", curve_names(256), seed=2137, scale=False) }>,
+    functions = ["src/features.py", "src/detectors.py"],
+    deserializer = [curves: ^ipc, curves_5s: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
+  -- The GRU needs about two minutes per training on a CPU, so it gets 10 controls
+  pred_gru = pyn(
+    command = <{ predict_splits(curves, original_splits(splits), "gru", "as_sampled", curve_names(256), seed=2137, scale=False) }>,
+    functions = ["src/features.py", "src/splits.py", "src/detectors.py"],
+    deserializer = [curves: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
+  pred_gru_controls = pyn(
+    command = <{ predict_splits(curves, first_controls(splits, "months_ahead", 10), "gru", "as_sampled", curve_names(256), seed=2137, scale=False) }>,
+    functions = ["src/features.py", "src/splits.py", "src/detectors.py"],
+    deserializer = [curves: ^ipc, splits: ^ipc],
+    serializer = ^ipc
+  )
+
   -- 6. Statistics in R ---------------------------------------------------------
   scores = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s, pred_line,
+           pred_gru, pred_gru_controls) |>
         lapply(function(predictions) score_predictions(label_predictions(predictions, features, splits))) |>
         dplyr::bind_rows()
     }>,
@@ -148,6 +172,9 @@ p = pipeline {
       pred_normalised: ^ipc,
       pred_raw: ^ipc,
       pred_raw_5s: ^ipc,
+      pred_line: ^ipc,
+      pred_gru: ^ipc,
+      pred_gru_controls: ^ipc,
       features: ^ipc,
       splits: ^ipc
     ],
@@ -167,7 +194,8 @@ p = pipeline {
   )
   f1_intervals = rn(
     command = <{
-      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s) |>
+      list(pred_logistic, pred_forest, pred_xgboost, pred_network, pred_isolation, pred_normalised, pred_raw, pred_raw_5s, pred_line,
+           pred_gru) |>
         lapply(function(predictions) {
           originals <- predictions[!grepl("-control-", predictions$split), ]
           bootstrap_f1(label_predictions(originals, features, splits),
@@ -185,6 +213,8 @@ p = pipeline {
       pred_normalised: ^ipc,
       pred_raw: ^ipc,
       pred_raw_5s: ^ipc,
+      pred_line: ^ipc,
+      pred_gru: ^ipc,
       features: ^ipc,
       splits: ^ipc
     ],

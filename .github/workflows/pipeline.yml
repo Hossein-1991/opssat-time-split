@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -47,3 +47,38 @@ jobs:
           name: report
           path: pipeline-output/report/
           if-no-files-found: error
+
+  # Hand over the finished pipeline as a Docker image, built from scratch.
+  docker:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/hossein-1991/opssat-time-split
+    steps:
+      - name: Free disk space for the Nix environment
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Build the image, which runs all tests and the pipeline inside
+        run: docker build -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA::7}" .
+
+      - name: The image hands over the report
+        run: |
+          docker run --rm -v "$PWD/output:/output" "$IMAGE:latest"
+          test -s output/artifact/report.html
+          docker image ls "$IMAGE"
+
+      - name: Publish the image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"

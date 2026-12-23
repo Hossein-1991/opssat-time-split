@@ -1,7 +1,12 @@
 # Builds the whole project: environment, tests, pipeline and report.
 #   docker build -t opssat-time-split .
 #   docker run --rm -v "$(pwd)/output:/output" opssat-time-split
+# Nix pins the software; Docker makes the finished result easy to hand over.
 FROM ubuntu:24.04
+
+LABEL org.opencontainers.image.source="https://github.com/Hossein-1991/opssat-time-split"
+LABEL org.opencontainers.image.description="Finished OPS-SAT anomaly detection pipeline: environment, results and report"
+LABEL org.opencontainers.image.licenses="MIT"
 
 RUN apt-get update -y && apt-get install -y curl git xz-utils && rm -rf /var/lib/apt/lists/*
 
@@ -23,6 +28,7 @@ COPY . .
 RUN nix develop --accept-flake-config path:/app --command python -B -m pytest \
  && nix develop --accept-flake-config path:/app --command \
       Rscript -e 'testthat::test_dir("tests/testthat", stop_on_failure = TRUE)' \
- && nix develop --accept-flake-config path:/app --command t run --failfast src/pipeline.t
+ && nix develop --accept-flake-config path:/app --command t run --failfast src/pipeline.t \
+ && nix develop --accept-flake-config path:/app --command t test
 
-CMD ["bash", "-c", "cp -r /app/pipeline-output/report/. /output/"]
+CMD ["bash", "-c", "mkdir -p /output && cp -r /app/pipeline-output/report/. /output/ && echo 'Report: output/artifact/report.html'"]

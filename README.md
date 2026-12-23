@@ -13,11 +13,15 @@ still work on *later* telemetry.
 | Four supervised detectors on the 18 published features (mean) | 0.74 | 0.94 | **0.20** |
 | Same, with sampling rates made equal | 0.80 | 0.94 | 0.13 |
 | XGBoost on 18 features of the *normalised* signal | 0.93 | 0.96 | **0.03** |
-| Convolutional network on the *normalised raw signal* | 0.94 | 0.96 | **0.02** |
+| Straight line on the *normalised raw signal*, no training | 0.91 | @LT | @LG |
+| CNN on the *normalised raw signal* | 0.94 | 0.96 | **0.02** |
+| **GRU on the *normalised raw signal*** | **0.96** | @GT | **@GG** |
 
 - **The published features do not survive the change of conditions.** Between February and June the sampling
   rate, duration and level of the signals changed, and the features carry those changes into the model.
-- **Normalising each segment first fixes most of it**, for XGBoost and for a neural network on the raw curve.
+- **Normalising each segment first fixes most of it**, for XGBoost and for networks on the raw curve.
+- **The GRU is the best detector.** On the published split it reaches an F1 of 0.95, level with the best model in the paper (0.946).
+- **A straight line without any training** beats every detector on the published features.
 - **Hours ahead** (within June) there is hardly any loss: 0.96 against 0.97.
 
 The [report](#reproduce-it) has the details and limits.
@@ -27,7 +31,7 @@ The [report](#reproduce-it) has the details and limits.
 ### Is it time series, or 18 features?
 
 **Both.** The raw data is time series. Each piece of signal is then summarised as one row of
-18 numbers. **Most models only see those 18 numbers.** One model, a convolutional network, works on the curve itself.
+18 numbers. **Most models only see those 18 numbers.** Three detectors work on the curve itself: a CNN, a GRU and a straight line.
 
 | File | What it holds | One row is |
 |---|---|---|
@@ -80,9 +84,9 @@ The first rows of `data/segments.csv`:
 
 </details>
 
-**Step 2b: or the curve itself.** For the convolutional network, each segment is stretched or squeezed to
+**Step 2b: or the curve itself.** For the detectors on curves, each segment is stretched or squeezed to
 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. Only the *shape* is left:
-the network cannot see how strong the signal was or how long it lasted, and can hardly tell how often it was read.
+they cannot see how strong the signal was or how long it lasted, and can hardly tell how often it was read.
 
 ### When was it recorded?
 
@@ -133,6 +137,18 @@ All 201 splits therefore run twice:
 - **As sampled:** the original readings.
 - **Thinned to 5 s:** the 1-second segments keep one reading per 5 seconds, so both periods look alike. The features are then computed again.
 
+## See the results in one command
+
+You only need [Docker](https://docs.docker.com/get-docker/). The image holds the finished pipeline: environment, results
+and report. Nothing is trained again.
+
+```bash
+docker run --rm -v "$(pwd)/output:/output" ghcr.io/hossein-1991/opssat-time-split
+```
+
+Then open `output/artifact/report.html`. GitHub builds this image from scratch, with Nix inside, after every
+successful check of the main branch.
+
 ## Reproduce it
 
 **Windows with WSL2, or Ubuntu:** one script installs Nix if needed, runs the tests, builds
@@ -150,16 +166,15 @@ nix develop --accept-flake-config --command t run --failfast src/pipeline.t
 ```
 
 The report appears at `pipeline-output/report/artifact/report.html`. The first run
-downloads the environment and then takes about 25 minutes on two CPU cores.
+downloads the environment and then takes about 45 minutes on two CPU cores.
 Running it again takes seconds, because every node is cached. Nix must be allowed to use the
 `rstats-on-nix` binary cache, otherwise it compiles T itself; `setup-wsl.sh` shows the two settings.
 
 <details>
-<summary>With Docker instead of Nix</summary>
+<summary>With Docker, building everything yourself</summary>
 
 ```bash
 docker build -t opssat-time-split .
-mkdir -p output
 docker run --rm -v "$(pwd)/output:/output" opssat-time-split
 ```
 
@@ -176,7 +191,7 @@ flowchart LR
   curves & curves_5s --> normalised & normalised_5s
   features & features_5s & curves & curves_5s & normalised & normalised_5s & splits --> models
 
-  subgraph models [Seven detectors in parallel]
+  subgraph models [Nine detectors in parallel]
     direction TB
     pred_logistic
     pred_forest
@@ -186,6 +201,9 @@ flowchart LR
     pred_normalised
     pred_raw
     pred_raw_5s
+    pred_line
+    pred_gru
+    pred_gru_controls
   end
 
   models --> scores & f1_intervals
@@ -194,11 +212,12 @@ flowchart LR
   features --> campaigns
   features & features_5s --> drift
   comparison & time_test & proximity & feature_audit --> claims
+  gpu[(Colab results)] --> report
   claims & comparison & time_test & f1_intervals & proximity & campaigns & drift --> report[[Quarto report]]
 
   classDef py fill:#dbeafc,stroke:#257de0,color:#191919
   classDef r fill:#fde6da,stroke:#f47230,color:#191919
-  class features,features_5s,curves,curves_5s,normalised,normalised_5s,splits,pred_logistic,pred_forest,pred_xgboost,pred_network,pred_isolation,pred_normalised,pred_raw,pred_raw_5s py
+  class features,features_5s,curves,curves_5s,normalised,normalised_5s,splits,pred_logistic,pred_forest,pred_xgboost,pred_network,pred_isolation,pred_normalised,pred_raw,pred_raw_5s,pred_line,pred_gru,pred_gru_controls py
   class feature_audit,scores,comparison,time_test,f1_intervals,proximity,campaigns,drift,claims r
 ```
 
@@ -206,7 +225,7 @@ Blue nodes run Python, orange nodes run R. Tables pass between them as Apache Ar
 
 | Step | Nodes | Language | Why there |
 |---|---|---|---|
-| Ingest | `segments`, `published_features` | T | Two independent sources |
+| Ingest | `segments`, `published_features`, `gpu_results` | T | Three independent sources |
 | Features | `features`, `features_5s` | Python | SciPy signal processing |
 | Raw curves | `curves`, `curves_5s` | Python | Same length and scale for every segment |
 | Control | `normalised`, `normalised_5s` | Python | The 18 features of those curves |
@@ -216,6 +235,10 @@ Blue nodes run Python, orange nodes run R. Tables pass between them as Apache Ar
 | Statistics | `scores`, `comparison`, `time_test`, `f1_intervals` | R | Permutation test, block bootstrap |
 | Explanation | `proximity`, `campaigns`, `drift` | R | Neighbours, sampling rate, feature drift |
 | Product | `claims`, `report` | R, Quarto | The build stops if the conclusions no longer hold |
+
+The GRU takes about two minutes per training on a CPU. It therefore has 10 matched controls instead of 99, and
+runs only on the telemetry as sampled. A separate GPU run with 99 controls, which also covers an LSTM and the pretrained model
+Chronos-3, is in [`colab/`](colab/README.md). That run is not pinned by Nix.
 
 ## Tests
 
@@ -241,6 +264,7 @@ data/              raw files from Zenodo, read-only, with checksums
 src/pipeline.t     the graph; nodes only call functions
 src/*.py, src/*.R  pure functions
 src/report.qmd     the report
+colab/             the GPU notebook and what it returned
 docs/              figures of this README and the script that draws them
 tests/             pytest, testthat, T pipeline tests, reference fixtures
 ```

@@ -5,10 +5,11 @@ import "src/pipeline.t"
 -- Structure: catches a refactoring that breaks the graph -----------------------
 assert(expect_pipeline(p))
 assert(expect_nodes(p, [
-  "segments", "published_features", "features", "features_5s", "curves", "curves_5s",
+  "segments", "published_features", "gpu_results", "features", "features_5s", "curves", "curves_5s",
   "feature_audit", "splits",
   "pred_logistic", "pred_forest", "pred_xgboost", "pred_network", "pred_isolation",
   "normalised", "normalised_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
+  "pred_line", "pred_gru", "pred_gru_controls",
   "scores", "comparison", "time_test", "f1_intervals",
   "proximity", "campaigns", "drift", "claims", "report"
 ]))
@@ -21,6 +22,9 @@ assert(expect_dependency(p, "curves", "normalised"))
 assert(expect_dependency(p, "normalised", "pred_normalised"))
 assert(expect_dependency(p, "curves_5s", "pred_raw_5s"))
 assert(expect_dependency(p, "pred_raw_5s", "scores"))
+assert(expect_dependency(p, "curves", "pred_gru"))
+assert(expect_dependency(p, "pred_gru_controls", "scores"))
+assert(expect_dependency(p, "pred_line", "scores"))
 assert(expect_dependency(p, "claims", "report"))
 assert(expect_runtime(p, "pred_network", "Python"))
 assert(expect_runtime(p, "scores", "R"))
@@ -45,9 +49,9 @@ assert(expect_nrow(read_node(p.curves_5s), 2123))
 splits = read_node(p.splits)
 assert(expect_nrow(splits, 201 * 2123))
 
--- 7 detectors x 2 variants x 201 splits x 2 scopes
+-- 8 detectors x 2 variants x 201 splits x 2 scopes, plus the GRU: 13 splits x 2 scopes
 scores = read_node(p.scores)
-assert(expect_nrow(scores, 7 * 2 * 201 * 2))
+assert(expect_nrow(scores, 8 * 2 * 201 * 2 + 13 * 2))
 assert(expect_no_na(scores, "f1"))
 assert(expect_gte(min(pull(scores, "auc_pr")), 0.0))
 assert(expect_lte(max(pull(scores, "auc_pr")), 1.0))

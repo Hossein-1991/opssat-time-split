@@ -23,6 +23,14 @@ test_that("gap is control mean minus time split", {
   expect_equal(result$control_mean, rep(0.8, nrow(result)))
 })
 
+test_that("a design without controls is left out, not reported as NA", {
+  scores <- toy_scores(0.5, c(0.7, 0.9))
+  lone <- transform(scores[scores$kind == "time", ], design = "chronological")
+  result <- compare_with_controls(rbind(scores, lone))
+  expect_equal(unique(result$design), "months_ahead")
+  expect_false(anyNA(result))
+})
+
 test_that("the test for a time effect uses all controls", {
   result <- test_time_effect(toy_scores(0.5, seq(0.6, 0.9, length.out = 19)))
   expect_equal(result$p_value, rep(1 / 20, 3))

@@ -1,17 +1,19 @@
 # Compare each time split with its matched random controls.
 
-# The detectors behind every "mean of four" figure. The network on raw curves
-# is reported on its own, because it gets different input.
+# The detectors behind every "mean of four" figure. Detectors on raw curves
+# are reported on their own, because they get different input.
 supervised_detectors <- function() {
   c("logistic", "random_forest", "xgboost", "neural_network")
 }
 
 # Per detector: the time split's value, the controls' mean and 95% range.
+# A design in which a detector has no controls is left out.
 compare_with_controls <- function(scores, metrics = c("f1", "auc_pr", "auc_roc")) {
   long <- scores[scores$design != "published", ] |>
     tidyr::pivot_longer(dplyr::all_of(metrics), names_to = "metric", values_to = "value")
   long |>
     dplyr::group_by(design, variant, scope, metric, detector) |>
+    dplyr::filter(any(kind == "control")) |>
     dplyr::summarise(
       n_controls = sum(kind == "control"),
       control_mean = mean(value[kind == "control"]),

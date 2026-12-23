@@ -75,3 +75,17 @@ def build_splits(features, cutoff, n_controls, seed):
             control = matched_random_split(features, mask, [seed, index, rep])
             parts.append(as_rows(design, "control", rep, control, ~mask))
     return pd.concat(parts, ignore_index=True)
+
+
+def original_splits(splits):
+    """The published split and the two time splits, without controls."""
+    return splits[splits["kind"] != "control"].reset_index(drop=True)
+
+
+def first_controls(splits, design, n_controls):
+    """The first `n_controls` matched controls of one design, for slow detectors."""
+    chosen = splits[(splits["kind"] == "control") & (splits["design"] == design)
+                    & (splits["rep"] <= n_controls)]
+    if chosen["split"].nunique() != n_controls:
+        raise ValueError(f"{design} does not have {n_controls} controls")
+    return chosen.reset_index(drop=True)

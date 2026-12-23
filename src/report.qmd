@@ -35,6 +35,7 @@ proximity <- arrow::read_ipc_file(read_node("proximity"))
 campaigns <- arrow::read_ipc_file(read_node("campaigns"))
 drift <- arrow::read_ipc_file(read_node("drift"))
 claims <- arrow::read_ipc_file(read_node("claims"))
+gpu <- arrow::read_ipc_file(read_node("gpu_results"))
 stopifnot(all(claims$holds))
 
 june <- campaigns[campaigns$campaign == "June 2022", ]
@@ -84,7 +85,8 @@ Anomaly detectors for satellites are usually scored on a random split of past da
 
 - **Months ahead, detectors built on the usual 18 features drop clearly.** Trained on January and February and tested on June, four supervised detectors average an F1 of `r num(raw_f1$time_value)`. Random splits with the same size and mix average `r num(raw_f1$control_mean)`. For AUC-PR the figures are `r num(raw$time_value)` and `r num(raw$control_mean)`.
 - **About a third of that drop goes with a change in sampling rate.** Most channels went from one reading every 5 seconds to one every second. After thinning June to 5 seconds, the AUC-PR gap shrinks from `r num(raw$gap)` to `r num(thin$gap)`, but it does not close.
-- **The input matters more than the model.** A network that sees each segment as a normalised curve barely loses anything (AUC-PR `r num(ahead_pr("raw_cnn", "time_value"))` against `r num(ahead_pr("raw_cnn", "control_mean"))`). XGBoost improves almost as much when its features are computed on the same normalised curves: from `r num(ahead_pr("xgboost", "time_value"))` to `r num(ahead_pr("xgboost_normalised", "time_value"))`.
+- **What the detector sees matters more than which detector it is.** Detectors that see each segment as a normalised curve barely lose anything. The best one, a recurrent network (GRU), scores an AUC-PR of `r num(ahead_pr("gru", "time_value"))` months ahead, against `r num(ahead_pr("gru", "control_mean"))` for its controls. Even XGBoost goes from `r num(ahead_pr("xgboost", "time_value"))` to `r num(ahead_pr("xgboost_normalised", "time_value"))` when its features are computed on normalised curves.
+- **A straight line is hard to beat.** Without any training, checking how badly a straight line continues the curve scores `r num(ahead_pr("straight_line", "time_value"))`. That is better than all four trained detectors on the published features.
 - **Hours ahead, performance holds.** When the training data already includes the start of the June recording, the average F1 is `r num(near_f1$time_value)`, against `r num(near_f1$control_mean)` for the controls.
 
 A random split therefore answers "how well does this work under conditions I have already seen?" It does not answer "how well will it work after conditions change?" Here, the published features turned out to carry much of the change.
@@ -115,22 +117,26 @@ plot_timeline(features, "2022-03-01")
 
 **Detectors on features.** Logistic regression, random forest, XGBoost and a neural network (two hidden layers, batch normalisation, dropout, mean of three networks) learn from labels. An isolation forest does not. All use the authors' 18 features.
 
-**A detector on raw curves.** A one-dimensional convolutional network gets no features at all. Each segment is resampled to 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. The network therefore sees only the *shape* of the signal, not its level, size or duration, and hardly its sampling rate.
+**Detectors on curves.** Three detectors get no features at all. Each segment is resampled to 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. They therefore see only the *shape* of the signal, not its level, size or duration, and hardly its sampling rate.
 
-**A control for the normalisation.** "XGBoost, normalised" computes the same 18 features on those normalised curves. It shows whether learning from the raw curve helps, or only the normalisation. This detector was added after seeing how well the raw-curve network did, so treat it as an explanation, not as a planned test.
+- **CNN:** a one-dimensional convolutional network that looks for local shapes.
+- **GRU:** a recurrent network that reads the curve point by point in both directions. One training takes about two minutes on a CPU, so it has 10 matched controls instead of 99, only months ahead, and only on the telemetry as sampled.
+- **Straight line:** no training and no labels. A line through the last 8 points predicts the next 16. The score is the error in the worst window.
 
-Settings are defaults or were fixed using training data only, and no threshold is tuned.
+**A control for the normalisation.** "XGBoost, normalised" computes the same 18 features on those normalised curves. It shows whether learning from the raw curve helps, or only the normalisation. This detector, the GRU and the straight line were added after seeing how well the CNN did, so treat them as follow-up work, not as planned tests.
+
+Settings are defaults or were fixed using training data only, and no threshold is tuned on test data. The GRU's learning rate and training length were chosen by cross-validation inside the published training set, on a GPU.
 
 ## Results
 
 ```{r}
 #| label: fig-aucpr
-#| fig-cap: "AUC-PR for each detector. AUC-PR measures how well anomalies are ranked above normal segments and needs no threshold. Where the diamond lies left of the blue range, the time split is harder than nearly all matched random splits."
-#| fig-height: 6
+#| fig-cap: "AUC-PR for each detector. AUC-PR measures how well anomalies are ranked above normal segments and needs no threshold. Where the diamond lies left of the blue range, the time split is harder than nearly all matched random splits. The GRU was compared with 10 controls, months ahead and as sampled only."
+#| fig-height: 6.6
 plot_comparison(comparison, "auc_pr", "AUC-PR (higher is better)")
 ```
 
-Months ahead, the four supervised detectors on the published features fall well below their controls. On the telemetry as sampled, `r in_text(losses$detector[1])` loses most (`r num(losses$gap[1])`) and `r in_text(losses$detector[4])` least (`r num(losses$gap[4])`). Hours ahead, they stay close to their controls: the average gap is at most `r num(max(hours$gap), 3)`, although some of these small gaps are larger than chance alone would give (@tbl-test). The isolation forest is weak everywhere, so its changes say little.
+Months ahead, the four supervised detectors on the published features fall well below their controls. On the telemetry as sampled, `r in_text(losses$detector[1])` loses most (`r num(losses$gap[1])`) and `r in_text(losses$detector[4])` least (`r num(losses$gap[4])`). Hours ahead, they stay close to their controls: the average gap is at most `r num(max(hours$gap), 3)`, although some of these small gaps are larger than chance alone would give (@tbl-test). The isolation forest, which sees no labels, is weak everywhere, so its changes say little.
 
 ```{r}
 #| label: tbl-test
@@ -146,27 +152,48 @@ time_test[time_test$metric %in% c("f1", "auc_pr"), ] |>
   knitr::kable(align = "lllrrrr")
 ```
 
-### Raw curves against features
-
-The network on raw curves behaves differently. Months ahead it loses only `r num(ahead_pr("raw_cnn", "gap"))` AUC-PR on the telemetry as sampled, and `r num(ahead_pr("raw_cnn", "gap", "harmonised"))` on the thinned telemetry.
+### Curves against features
 
 ```{r}
 #| label: tbl-raw
-#| tbl-cap: "AUC-PR months ahead, telemetry as sampled: what changes when the detector gets a different input."
-order <- c("xgboost", "neural_network", "xgboost_normalised", "raw_cnn")
+#| tbl-cap: "AUC-PR months ahead, telemetry as sampled: what changes when the detector gets a different input. The GRU's controls are 10 random splits, all others have 99."
+order <- c("gru", "raw_cnn", "xgboost_normalised", "straight_line", "neural_network", "xgboost", "isolation_forest")
 rows <- comparison[comparison$design == "months_ahead" & comparison$scope == "all" & comparison$metric == "auc_pr" &
                      comparison$variant == "as_sampled" & comparison$detector %in% order, ]
 rows <- rows[match(order, rows$detector), ]
 data.frame(
-  Input = c("18 published features", "18 published features", "18 features of the normalised curve", "Normalised curve itself"),
-  Detector = c("XGBoost", "Neural network", "XGBoost", "Convolutional network"),
+  Detector = c("GRU", "CNN", "XGBoost", "Straight line", "Neural network", "XGBoost", "Isolation forest"),
+  Input = c("Normalised curve", "Normalised curve", "18 features of the normalised curve", "Normalised curve",
+            rep("18 published features", 3)),
+  Labels = c("yes", "yes", "yes", "no", "yes", "yes", "no"),
   `Time split` = num(rows$time_value), `Matched controls` = num(rows$control_mean), Gap = num(rows$gap),
   check.names = FALSE
 ) |>
-  knitr::kable(align = "llrrr")
+  knitr::kable(align = "lllrrr")
 ```
 
-This is not a victory of deep learning over features. XGBoost recovers most of its loss with the same normalisation and no neural network. What helps is removing the parts of the signal that changed between February and June.
+**The GRU is the best detector.** On the published split its F1 is `r num(f1_of("gru", "published"), 3)`, close to the 0.946 of the best model in the paper. It keeps an F1 of `r num(f1_of("gru", "months_ahead"))` months ahead, where the neural network on features drops to `r num(f1_of("neural_network", "months_ahead"))`.
+
+**But the network is not the main reason.** XGBoost recovers most of its loss with the same normalisation and no neural network, and a straight line does well with no training at all. Many anomalies in this dataset are sudden jumps, which are easy to see in the shape of a curve. What helps is removing the parts of the signal that changed between February and June.
+
+### More networks, and a model trained elsewhere
+
+A separate run on a GPU compared three networks with 99 controls each. It also tested Chronos-3, a large time series model that Amazon trained on other data. *Zero-shot* means that it saw none of our labels: it forecasts each curve, and a large error counts as suspicious. *Embedding* means that its internal description of a curve is passed to a logistic regression, which does learn from our labels.
+
+```{r}
+#| label: tbl-gpu
+#| tbl-cap: "AUC-PR from the GPU run on Google Colab. Networks on time splits: mean of five random seeds. This run is not pinned by Nix; see colab/README.md."
+gpu[order(-gpu$months_ahead), ] |>
+  dplyr::transmute(
+    Detector = detector, Labels = uses_labels, `Months ahead` = num(months_ahead), `Hours ahead` = num(hours_ahead),
+    `Published split` = num(published), `99 matched controls` = ifelse(is.na(twins), "-", num(twins))
+  ) |>
+  knitr::kable(align = "llrrrr")
+```
+
+- **The GRU's lead holds with 99 controls and five seeds.** The LSTM, a close relative, varies much more between seeds.
+- **Zero-shot Chronos-3 works, but the straight line works better.** Its score is far above the `r pct(mean(features$anomaly[features$start_s >= as.numeric(as.POSIXct("2022-03-01", tz = "UTC"))]))` that random guessing would reach.
+- **Chronos-3 is more useful as a source of features.** With a simple logistic regression on top, it is level with the CNN.
 
 ### Further checks
 
@@ -232,7 +259,8 @@ cat(paste0("    - ", claims$claim, collapse = "\n"))
 - **One change of conditions.** The data covers one satellite and one jump, from February to June. The size of the drop may be different elsewhere. The p-values show that time order matters in this dataset, not that other missions would see the same.
 - **A short June campaign.** The June data covers about 15 hours. "Hours ahead" is tested on a single day.
 - **More anomalies in June.** `r pct(sum(campaigns$anomalies[campaigns$campaign == "June 2022"]) / sum(campaigns$n[campaigns$campaign == "June 2022"]))` of June segments are labelled anomalous, against `r pct(sum(campaigns$anomalies[campaigns$campaign != "June 2022"]) / sum(campaigns$n[campaigns$campaign != "June 2022"]))` before. The matched controls account for the counts, but not for a possible change in the *kind* of anomaly.
-- **One raw-curve network.** Its design was chosen by cross-validation inside the published training set. That set includes some June segments, so the choice of design is not fully blind to June. It is trained with a single random seed per split.
+- **Few controls for the GRU.** With 10 controls inside the pipeline, its 95% range is rough. The GPU run with 99 controls agrees with it, but is not pinned by Nix.
+- **Network designs are not fully blind to June.** They were chosen by cross-validation inside the published training set, which includes some June segments. Inside the pipeline, the CNN and GRU are trained with a single random seed per split.
 - **Not an exact copy of the published network.** The paper does not give its layer sizes or training settings, so the neural network here is similar, not identical.
 
 ## Data and references {.unnumbered}

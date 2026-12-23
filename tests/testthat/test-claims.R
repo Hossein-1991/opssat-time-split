@@ -12,10 +12,14 @@ supporting <- function() {
   comparison <- expand.grid(
     design = "months_ahead", metric = "auc_pr", scope = c("all", "future"),
     variant = c("as_sampled", "harmonised"),
-    detector = c("logistic", "random_forest", "xgboost", "neural_network", "raw_cnn", "xgboost_normalised", "isolation_forest"),
+    detector = c("logistic", "random_forest", "xgboost", "neural_network", "raw_cnn", "gru", "straight_line", "xgboost_normalised", "isolation_forest"),
     stringsAsFactors = FALSE
   )
-  comparison$gap <- ifelse(comparison$detector %in% c("raw_cnn", "xgboost_normalised"), 0.02, 0.1)
+  comparison$gap <- ifelse(comparison$detector %in% c("raw_cnn", "gru", "xgboost_normalised"), 0.02, 0.1)
+  comparison$time_value <- c(
+    logistic = 0.6, random_forest = 0.7, xgboost = 0.7, neural_network = 0.7, raw_cnn = 0.92,
+    gru = 0.95, straight_line = 0.9, xgboost_normalised = 0.93, isolation_forest = 0.3
+  )[comparison$detector]
   list(
     time_test = time_test,
     comparison = comparison,
@@ -43,7 +47,19 @@ test_that("the build stops when a single detector contradicts the text", {
 test_that("the build stops when the raw-curve network loses as much as the others", {
   input <- supporting()
   input$comparison$gap[input$comparison$detector == "raw_cnn"] <- 0.2
-  expect_error(do.call(check_claims, input), "network on raw curves")
+  expect_error(do.call(check_claims, input), "convolutional network")
+})
+
+test_that("the build stops when the GRU is no longer best", {
+  input <- supporting()
+  input$comparison$time_value[input$comparison$detector == "raw_cnn"] <- 0.96
+  expect_error(do.call(check_claims, input), "GRU has the best")
+})
+
+test_that("the build stops when the straight line loses to a detector on features", {
+  input <- supporting()
+  input$comparison$time_value[input$comparison$detector == "straight_line"] <- 0.65
+  expect_error(do.call(check_claims, input), "straight line beats")
 })
 
 test_that("the build stops when normalising no longer helps", {

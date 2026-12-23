@@ -1,0 +1,252 @@
+{
+ "device": "cuda",
+ "torch": "2.14.1+cu130",
+ "chronos": "amazon/chronos-3-base",
+ "n_twins": 99,
+ "networks": {
+  "CNN": {
+   "rate": 0.01,
+   "epochs": 40,
+   "cv": {
+    "auc_pr": 0.9648216061328869,
+    "f1": 0.9213483146067416
+   },
+   "parameters": 7409,
+   "months_by_seed": [
+    {
+     "auc_pr": 0.9268855788857703,
+     "f1": 0.8523489932885906
+    },
+    {
+     "auc_pr": 0.9267110212887059,
+     "f1": 0.8384879725085911
+    },
+    {
+     "auc_pr": 0.9339155670419396,
+     "f1": 0.8358714043993232
+    },
+    {
+     "auc_pr": 0.9393785428746708,
+     "f1": 0.8296041308089501
+    },
+    {
+     "auc_pr": 0.9276287400946827,
+     "f1": 0.841025641025641
+    }
+   ],
+   "months": {
+    "auc_pr": 0.9309038900371538,
+    "f1": 0.8394676284062191
+   },
+   "hours": {
+    "auc_pr": 0.9828471594231732,
+    "f1": 0.9294021290243419
+   },
+   "published": {
+    "auc_pr": 0.9707194867656224,
+    "f1": 0.9131956919466451
+   },
+   "twins": {
+    "auc_pr": 0.9564447571189466,
+    "f1": 0.8603800931748617
+   },
+   "minutes": 5.855874538421631
+  },
+  "LSTM": {
+   "rate": 0.01,
+   "epochs": 40,
+   "cv": {
+    "auc_pr": 0.9633061671315819,
+    "f1": 0.9166666666666666
+   },
+   "parameters": 9089,
+   "months_by_seed": [
+    {
+     "auc_pr": 0.8765269019381491,
+     "f1": 0.8349514563106796
+    },
+    {
+     "auc_pr": 0.9082412753327935,
+     "f1": 0.8388157894736842
+    },
+    {
+     "auc_pr": 0.8191893190918471,
+     "f1": 0.8032786885245902
+    },
+    {
+     "auc_pr": 0.9006577867568112,
+     "f1": 0.8571428571428571
+    },
+    {
+     "auc_pr": 0.9232956050352394,
+     "f1": 0.8598130841121495
+    }
+   ],
+   "months": {
+    "auc_pr": 0.885582177630968,
+    "f1": 0.8388003751127922
+   },
+   "hours": {
+    "auc_pr": 0.9793881228732604,
+    "f1": 0.9079576894917258
+   },
+   "published": {
+    "auc_pr": 0.9763923866937303,
+    "f1": 0.9244697384889144
+   },
+   "twins": {
+    "auc_pr": 0.931853840204319,
+    "f1": 0.8177560319258504
+   },
+   "minutes": 5.087728150685629
+  },
+  "GRU": {
+   "rate": 0.01,
+   "epochs": 40,
+   "cv": {
+    "auc_pr": 0.9732756026219628,
+    "f1": 0.9255150554675119
+   },
+   "parameters": 6849,
+   "months_by_seed": [
+    {
+     "auc_pr": 0.9439631975719166,
+     "f1": 0.8779761904761905
+    },
+    {
+     "auc_pr": 0.953259927705163,
+     "f1": 0.8979591836734694
+    },
+    {
+     "auc_pr": 0.9441356700559509,
+     "f1": 0.8867924528301887
+    },
+    {
+     "auc_pr": 0.9445112436633598,
+     "f1": 0.8829953198127926
+    },
+    {
+     "auc_pr": 0.9601456302592459,
+     "f1": 0.8798751950078003
+    }
+   ],
+   "months": {
+    "auc_pr": 0.9492031338511271,
+    "f1": 0.8851196683600883
+   },
+   "hours": {
+    "auc_pr": 0.9908802306196394,
+    "f1": 0.9540706062815731
+   },
+   "published": {
+    "auc_pr": 0.9829629856079427,
+    "f1": 0.9346776252419297
+   },
+   "twins": {
+    "auc_pr": 0.9692261013298427,
+    "f1": 0.8917082340536454
+   },
+   "minutes": 4.847371399402618
+  }
+ },
+ "zero_shot": {
+  "chronos_error": {
+   "months": 0.8023998600989286,
+   "hours": 0.8453091698045183,
+   "published": 0.8373587047033612
+  },
+  "chronos_surprise": {
+   "months": 0.48601540814348426,
+   "hours": 0.5204991313807995,
+   "published": 0.5128741005947784
+  },
+  "straight_line": {
+   "months": 0.9087913366927834,
+   "hours": 0.947351044076347,
+   "published": 0.9409193600461427
+  },
+  "anomaly_share": {
+   "months": 0.29899726526891524,
+   "hours": 0.33081285444234404,
+   "published": 0.21361058601134217
+  },
+  "minutes": 2.327916920185089
+ },
+ "embedding": {
+  "strength": 0.01,
+  "cv_auc_pr": 0.9614294767799616,
+  "size": 1024,
+  "months": {
+   "auc_pr": 0.9274092969301562,
+   "f1": 0.8369747899159664
+  },
+  "hours": {
+   "auc_pr": 0.9807333341674555,
+   "f1": 0.9051987767584098
+  },
+  "published": {
+   "auc_pr": 0.9829995782863964,
+   "f1": 0.9357798165137615
+  },
+  "twins": {
+   "auc_pr": 0.9656365416992652,
+   "f1": 0.8354445158678809
+  }
+ },
+ "summary": [
+  {
+   "Detector": "XGBoost, 18 features (project)",
+   "Uses labels": "yes",
+   "Months ahead": 0.745,
+   "Average of twins": 0.939
+  },
+  {
+   "Detector": "XGBoost, normalised features (project)",
+   "Uses labels": "yes",
+   "Months ahead": 0.933,
+   "Average of twins": 0.964
+  },
+  {
+   "Detector": "Isolation forest (project)",
+   "Uses labels": "no",
+   "Months ahead": 0.26,
+   "Average of twins": 0.329
+  },
+  {
+   "Detector": "CNN on curves",
+   "Uses labels": "yes",
+   "Months ahead": 0.93090389,
+   "Average of twins": 0.9564447571
+  },
+  {
+   "Detector": "LSTM on curves",
+   "Uses labels": "yes",
+   "Months ahead": 0.8855821776,
+   "Average of twins": 0.9318538402
+  },
+  {
+   "Detector": "GRU on curves",
+   "Uses labels": "yes",
+   "Months ahead": 0.9492031339,
+   "Average of twins": 0.9692261013
+  },
+  {
+   "Detector": "Chronos-3 embedding + logistic regression",
+   "Uses labels": "yes",
+   "Months ahead": 0.9274092969,
+   "Average of twins": 0.9656365417
+  },
+  {
+   "Detector": "Chronos-3 zero-shot, forecast error",
+   "Uses labels": "no",
+   "Months ahead": 0.8023998601,
+   "Average of twins": null
+  },
+  {
+   "Detector": "Straight-line forecast error",
+   "Uses labels": "no",
+   "Months ahead": 0.9087913367,
+   "Average of twins": null
+  }
+ ]
+}

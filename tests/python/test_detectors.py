@@ -8,7 +8,7 @@ import pytest
 import torch
 from sklearn.metrics import average_precision_score, f1_score, roc_auc_score
 
-from detectors import fit_score, predict_splits, standardise
+from detectors import fit_score, line_error, predict_splits, standardise
 from features import feature_names
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -44,7 +44,8 @@ def test_detectors_separate_two_distant_clouds(name):
     assert score[y == 1].min() > score[y == 0].max()
 
 
-def test_raw_curve_network_finds_a_short_jump_anywhere():
+@pytest.mark.parametrize("name", ["raw_cnn", "gru", "straight_line"])
+def test_curve_detectors_find_a_short_jump_anywhere(name):
     # Smooth waves against the same waves with one jump at a random place.
     generator = np.random.default_rng(5)
     y = np.tile([0, 1], 200)
@@ -53,8 +54,26 @@ def test_raw_curve_network_finds_a_short_jump_anywhere():
     for row in np.flatnonzero(y):
         start = generator.integers(0, 246)
         x[row, start:start + 10] += 4
-    score, _ = fit_score("raw_cnn", x[:300], y[:300], x[300:], seed=1)
+    score, _ = fit_score(name, x[:300], y[:300], x[300:], seed=1)
     assert roc_auc_score(y[300:], score) > 0.98
+
+
+def test_line_error_by_hand():
+    # Zero everywhere, then 2 from point 40 on. The line through the zeros says 0.
+    # Forwards, the window 32-47 holds eight errors of 2: mean 1. Backwards the step
+    # lies at point 24, before the first window, so every window there is flat.
+    step = np.zeros((1, 64))
+    step[0, 40:] = 2
+    assert line_error(step)[0] == pytest.approx(1.0)
+
+
+def test_line_error_is_zero_for_straight_lines_and_the_same_backwards():
+    lines = np.outer([1.0, -3.0], np.arange(64)) + 5
+    np.testing.assert_allclose(line_error(lines), 0, atol=1e-9)
+    curves = np.random.default_rng(8).normal(size=(3, 64))
+    np.testing.assert_allclose(line_error(curves), line_error(curves[:, ::-1]))
+    with pytest.raises(ValueError, match="too short"):
+        line_error(np.zeros((1, 40)))
 
 
 def test_isolation_forest_ignores_labels(published):
@@ -71,7 +90,7 @@ def test_scaler_uses_nominal_training_rows_only():
     np.testing.assert_allclose(z_test, [[2.0]])
 
 
-@pytest.mark.parametrize("name", ["random_forest", "xgboost", "neural_network", "raw_cnn"])
+@pytest.mark.parametrize("name", ["random_forest", "xgboost", "neural_network", "raw_cnn", "gru"])
 def test_same_seed_same_answer_and_global_state_untouched(name):
     generator = np.random.default_rng(4)
     x, y = generator.normal(size=(400, 64)), generator.integers(0, 2, 400)

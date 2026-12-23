@@ -30,6 +30,8 @@ Anything that weakens that comparison breaks the project, even if tests pass.
 - NEVER choose a model setting by looking at `scores`, `comparison` or the report.
   Use cross-validation inside the published training set.
 - NEVER replace the matched controls with plain random splits: channel x class counts must match.
+- NEVER edit `colab/colab_results.json` or `colab/results.csv` by hand. NEVER present those numbers as pipeline results.
+- NEVER compare the GRU's range with others without saying that it has 10 controls, not 99.
 - NEVER credit the raw-curve network's result to deep learning alone: XGBoost on normalised features does nearly as well.
 - NEVER describe the published-vs-months-ahead difference as "the effect of time".
   Only time split vs matched controls isolates it.

@@ -20,6 +20,13 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
     stopifnot(length(gap) == length(variants))
     gap
   }
+  ahead <- comparison[comparison$design == "months_ahead" & comparison$metric == "auc_pr" &
+                        comparison$scope == "all" & comparison$variant == "as_sampled", ]
+  value_of <- function(detector) {
+    value <- ahead$time_value[ahead$detector == detector]
+    stopifnot(length(value) == 1)
+    value
+  }
   claims <- list(
     "Months ahead, supervised detectors do worse than matched controls (F1, p <= 0.05)" =
       pick("months_ahead", "as_sampled", "f1", "gap") > 0.05 &&
@@ -35,8 +42,15 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
       pick("months_ahead", "harmonised", "f1", "gap") <
       pick("months_ahead", "as_sampled", "f1", "gap") &&
       pick("months_ahead", "harmonised", "auc_pr", "p_value") <= 0.05,
-    "Months ahead, the network on raw curves loses less AUC-PR than every detector on features" =
+    "Months ahead, the convolutional network on curves loses less AUC-PR than every detector on features" =
       max(gap_of("raw_cnn")) <= 0.05 && max(gap_of("raw_cnn")) < min(supervised_gaps),
+    "Months ahead, the GRU has the best AUC-PR of all detectors in the pipeline" =
+      value_of("gru") == max(ahead$time_value) && sum(ahead$time_value == max(ahead$time_value)) == 1,
+    "Months ahead, the GRU loses at most 0.05 AUC-PR against its matched controls" =
+      gap_of("gru", "as_sampled") <= 0.05,
+    "Months ahead, a straight line beats every trained detector on the published features" =
+      value_of("straight_line") >
+      max(vapply(c("logistic", "random_forest", "xgboost", "neural_network"), value_of, numeric(1))),
     "Normalising each segment first removes most of XGBoost's loss (telemetry as sampled)" =
       gap_of("xgboost_normalised", "as_sampled") < 0.5 * gap_of("xgboost", "as_sampled"),
     "Hours ahead, the average gap is at most 0.03" =

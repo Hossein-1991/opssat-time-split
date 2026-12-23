@@ -63,12 +63,32 @@ class CurveNetwork(torch.nn.Module):
         return self.output(torch.cat([shapes.mean(dim=2), shapes.amax(dim=2)], dim=1))
 
 
+class RecurrentNetwork(torch.nn.Module):
+    """Bidirectional GRU for raw curves.
+
+    It reads the curve point by point, once in each direction, and carries a
+    memory along. Mean and maximum over time follow, as in `CurveNetwork`.
+    """
+
+    def __init__(self, units=32, dropout=0.2):
+        super().__init__()
+        self.reader = torch.nn.GRU(1, units, batch_first=True, bidirectional=True)
+        self.output = torch.nn.Sequential(
+            torch.nn.Dropout(dropout), torch.nn.Linear(4 * units, 1)
+        )
+
+    def forward(self, curves):
+        states, _ = self.reader(curves.unsqueeze(2))
+        return self.output(torch.cat([states.mean(dim=1), states.amax(dim=1)], dim=1))
+
+
 def train_network(x, y, seed, make_network, epochs, batch_size, learning_rate, weight_decay=1e-4,
-                  one_cycle=False):
+                  one_cycle=False, max_gradient=None):
     """Train one network. The caller's random state is left untouched.
 
     With `one_cycle`, the learning rate rises to `learning_rate` and then falls
-    to almost zero, which helps short training runs settle.
+    to almost zero, which helps short training runs settle. `max_gradient`
+    limits the size of each update, which keeps recurrent networks stable.
     """
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
@@ -93,6 +113,8 @@ def train_network(x, y, seed, make_network, epochs, batch_size, learning_rate, w
                 optimiser.zero_grad()
                 loss = loss_function(network(inputs[batch]).squeeze(1), target[batch])
                 loss.backward()
+                if max_gradient is not None:
+                    torch.nn.utils.clip_grad_norm_(network.parameters(), max_gradient)
                 optimiser.step()
                 if schedule is not None:
                     schedule.step()
@@ -117,7 +139,7 @@ def dense_probability(x_train, y_train, x_test, seed, n_members=3):
     return np.mean([anomaly_probability(network, x_test) for network in members], axis=0)
 
 
-def curve_probability(x_train, y_train, x_test, seed):
+def convolution_probability(x_train, y_train, x_test, seed):
     """Probability from one convolutional net on raw curves."""
     network = train_network(x_train, y_train, seed, make_network=CurveNetwork,
                             epochs=20, batch_size=64, learning_rate=6e-3,
@@ -125,14 +147,58 @@ def curve_probability(x_train, y_train, x_test, seed):
     return anomaly_probability(network, x_test)
 
 
+def recurrent_probability(x_train, y_train, x_test, seed):
+    """Probability from one GRU on raw curves.
+
+    Learning rate and epochs were chosen by cross-validation inside the
+    published training set, on a GPU (see colab/README.md).
+    """
+    network = train_network(x_train, y_train, seed, make_network=RecurrentNetwork,
+                            epochs=40, batch_size=64, learning_rate=1e-2,
+                            weight_decay=1e-3, one_cycle=True, max_gradient=1.0)
+    return anomaly_probability(network, x_test)
+
+
+def line_error(curves, first=32, horizon=16, recent=8):
+    """How badly does a straight line continue each curve, in its worst window?
+
+    A line through the `recent` last points predicts the next `horizon` points.
+    This slides along the curve in both directions; the largest mean absolute
+    error is the score. Nothing is learned from data.
+    """
+    n_points = curves.shape[1]
+    if n_points < first + horizon or first < recent:
+        raise ValueError("curves are too short for these windows")
+    worst = np.zeros(len(curves))
+    for direction in (curves, curves[:, ::-1]):
+        for start in range(first, n_points - horizon + 1, horizon):
+            slope, level = np.polyfit(np.arange(recent), direction[:, start - recent:start].T, 1)
+            steps = np.arange(recent, recent + horizon)
+            line = level[:, None] + slope[:, None] * steps
+            error = np.abs(direction[:, start:start + horizon] - line).mean(axis=1)
+            worst = np.maximum(worst, error)
+    return worst
+
+
+def network_score(name):
+    """The function that trains network `name` and returns test probabilities."""
+    return {
+        "neural_network": dense_probability,
+        "raw_cnn": convolution_probability,
+        "gru": recurrent_probability,
+    }[name]
+
+
 def fit_score(name, x_train, y_train, x_test, seed):
     """Fit detector `name`; return (score, flag) for the test rows."""
     if name == "isolation_forest":  # never sees the labels
         model = IsolationForest(contamination=0.2, random_state=seed).fit(x_train)
         return -model.score_samples(x_test), (model.predict(x_test) == -1).astype(int)
-    if name in ("neural_network", "raw_cnn"):
-        probability = dense_probability if name == "neural_network" else curve_probability
-        score = probability(x_train, y_train, x_test, seed)
+    if name == "straight_line":  # no training; flags the top 20%, as the isolation forest does
+        score = line_error(x_test)
+        return score, (score > np.quantile(line_error(x_train), 0.8)).astype(int)
+    if name in ("neural_network", "raw_cnn", "gru"):
+        score = network_score(name)(x_train, y_train, x_test, seed)
         return score, (score >= 0.5).astype(int)
     if name == "logistic":
         model = LogisticRegression(max_iter=5000)
@@ -156,7 +222,8 @@ def predict_splits(inputs, splits, name, variant, columns, seed, scale=True, lab
     """Test-set predictions of one detector on every split.
 
     `inputs` has one row per segment: features, or raw curves. Curves are
-    already normalised one by one, so they use `scale=False`. `label` renames the detector in the output.
+    already normalised one by one, so they use `scale=False`. `label` renames the
+    detector in the output.
     """
     torch.set_num_threads(1)  # one thread: identical results on every core count
     indexed = inputs.set_index("segment")
@@ -181,12 +248,12 @@ def predict_splits(inputs, splits, name, variant, columns, seed, scale=True, lab
     return pd.concat(parts, ignore_index=True)
 
 
-def predict_variants(as_sampled, harmonised, splits, name, columns, seed, label=None):
+def predict_variants(as_sampled, harmonised, splits, name, columns, seed, scale=True, label=None):
     """Run `predict_splits` on the original and the 5-second telemetry."""
     return pd.concat(
         [
-            predict_splits(as_sampled, splits, name, "as_sampled", columns, seed, label=label),
-            predict_splits(harmonised, splits, name, "harmonised", columns, seed, label=label),
+            predict_splits(as_sampled, splits, name, "as_sampled", columns, seed, scale, label),
+            predict_splits(harmonised, splits, name, "harmonised", columns, seed, scale, label),
         ],
         ignore_index=True,
     )

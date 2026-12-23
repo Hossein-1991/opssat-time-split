@@ -3,8 +3,8 @@
 detector_labels <- function() {
   c(logistic = "Logistic regression", random_forest = "Random forest",
     xgboost = "XGBoost", neural_network = "Neural network",
-    xgboost_normalised = "XGBoost, normalised", raw_cnn = "Network on raw curves",
-    isolation_forest = "Isolation forest")
+    xgboost_normalised = "XGBoost, normalised", raw_cnn = "CNN on curves", gru = "GRU on curves",
+    straight_line = "Straight line (no training)", isolation_forest = "Isolation forest (no labels)")
 }
 
 design_labels <- function() {
