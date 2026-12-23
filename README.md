@@ -13,47 +13,67 @@ The GRU was compared with 10 random splits, all others with 99. The [report](#se
 
 ## The data
 
-### Is it time series, or 18 features?
+**In short:** sensors on a satellite measure the same thing again and again. The recording is cut into pieces.
+Experts looked at every piece and marked it as *normal* or *anomaly*. The task: given a new piece, say which one it is.
 
-**Both.** The raw data is time series. Each piece of signal is then summarised as one row of
-18 numbers. **Most models only see those 18 numbers.** Three detectors work on the curve itself: a CNN, a GRU and a straight line.
+The satellite is OPS-SAT, a small satellite run by ESA. Four words are used everywhere in this project:
 
-| File | What it holds | One row is |
+| Word | Meaning | In this dataset |
 |---|---|---|
-| `data/segments.csv` | Raw time series, 303,493 rows | one sensor reading at one moment |
-| `data/dataset.csv` | The authors' table, 2,123 rows | one whole segment, described by 18 features |
+| **Reading** | One number, measured by one sensor at one moment | 303,493 readings |
+| **Segment** | One piece of signal: many readings in a row, usually a few minutes long | 2,123 segments |
+| **Channel** | The sensor that measured it | 9 channels: 3 magnetometers (magnetic field) and 6 photodiodes (light) |
+| **Label** | What the experts decided, one label for each whole segment | 1,689 normal, 434 anomalies |
 
-**Why does one file have 303,493 rows and the other 2,123?** Many readings make one segment. Segment 85 has 174 rows
-in `segments.csv`, one per second, but only one row in `dataset.csv`. There are 2,123 time series in total, with 143
-readings each on average; the shortest has 8 and the longest 1,040. The label belongs to the whole segment, not to
-single readings.
+### What does an anomaly look like?
 
-The pipeline starts from the time series and computes the 18 features itself.
-The authors' table is used to check them.
+Eight real segments. Blue is normal, orange is an anomaly.
 
-**Step 1: the time series.** OPS-SAT was a small satellite run by ESA. The data comes from nine of its
-sensor channels: three magnetometers (`CADC0872` to `CADC0874`) and six photodiodes, which measure light
-(`CADC0884` to `CADC0894`). The signals are cut into **segments**, usually a few minutes long. ESA engineers and
-machine learning experts labelled each segment as normal or anomaly.
+![Eight real segments. Magnetometer: a normal smooth wave, and anomalies that drop to zero, stay at zero for a minute, or have a sudden spike. Photodiode: a normal smooth hill, and anomalies with a short dip, two falls to zero, or three bumps](docs/images/segments.png)
 
-![Four real segments: two normal smooth waves, one anomaly with a sudden jump, one that drops to zero](docs/images/segments.png)
+A normal signal changes slowly and smoothly. In many anomalies, something breaks that smooth curve: a jump, a gap or a spike.
+Others are harder to see, such as the three bumps at the bottom right: that curve is smooth, but it has the wrong form.
 
-The first rows of `data/segments.csv`:
+The dataset only says *normal* or *anomaly*. It does not say what went wrong; the short descriptions in the figure are ours.
 
-| channel | timestamp | value | sampling | anomaly | segment |
-|---|---|---:|---:|---:|---:|
-| CADC0872 | 2022-06-01 23:42:54 | -0.0000214870 | 1 | 1 | 1 |
-| CADC0872 | 2022-06-01 23:42:55 | -0.0000205077 | 1 | 1 | 1 |
-| CADC0872 | 2022-06-01 23:42:56 | -0.0000210633 | 1 | 1 | 1 |
+### What is in the two files?
 
-`sampling` is the number of seconds between readings. (`label` and `train` are left out here.)
+Both files describe the same segments. Here is segment 104, the one that drops to zero, in each of them.
 
-**Step 2: one segment becomes one row.** Two of the segments pictured above, with 6 of their 18 features:
+**`data/segments.csv` is the signal itself. One row is one reading**, so segment 104 has 175 rows, one per second.
+These are the rows where it drops:
 
-| segment | len | duration | n_peaks | diff_peaks | kurtosis | skew | … | anomaly |
-|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| 85 | 174 | 173 | 1 | 45 | -1.47 | -0.03 | … | 0 |
-| 214 | 400 | 399 | 2 | 2 | -1.32 | -0.05 | … | 1 |
+| segment | channel | timestamp | value | anomaly |
+|---:|---|---|---:|---:|
+| 104 | CADC0872 | 2022-06-02 05:47:08 | 0.0000194 | 1 |
+| 104 | CADC0872 | 2022-06-02 05:47:09 | 0.0000191 | 1 |
+| 104 | CADC0872 | 2022-06-02 05:47:10 | **0** | 1 |
+| 104 | CADC0872 | 2022-06-02 05:47:11 | **0** | 1 |
+
+`anomaly` is 1 in all 175 rows, also where the signal looks fine, because the label belongs to the whole segment.
+
+**`data/dataset.csv` is a summary, made by the dataset's authors. One row is one segment**, so segment 104 has a single row:
+
+| segment | channel | len | duration | n_peaks | skew | … | anomaly |
+|---:|---|---:|---:|---:|---:|---|---:|
+| 104 | CADC0872 | 175 | 174 | 2 | 0.06 | … | 1 |
+
+That is why one file has 303,493 rows and the other only 2,123.
+
+### What does a detector receive?
+
+A detector gets one segment and returns one answer. Segments have different lengths, from 8 to 1,040 readings, so each
+one is first brought into a form with a fixed size. This project compares two forms:
+
+![Segment 104 three times: its 175 raw readings, a list with some of its 18 features, and its curve of 256 normalised points](docs/images/forms.png)
+
+| Form | What it is | Used by |
+|---|---|---|
+| **1. Features** | 18 numbers that describe the segment, such as its average and its number of peaks | Logistic regression, random forest, XGBoost, neural network, isolation forest |
+| **2. Curve** | The signal itself, as 256 evenly spaced and normalised points | GRU, CNN, straight line |
+
+The pipeline calculates both forms from `segments.csv`. The authors' summary is used to check our features.
+The curve is explained step by step in [What the GRU and the CNN see](#what-the-gru-and-the-cnn-see).
 
 <details>
 <summary>All 18 features in plain words</summary>
@@ -74,7 +94,57 @@ The first rows of `data/segments.csv`:
 
 </details>
 
-### What the GRU and the CNN see
+### When was it recorded?
+
+In two periods, with nothing in between. This gap is what makes the project's question possible: does a detector that
+learned from the first period still work in the second?
+
+| Period | Segments | Anomalies | Seconds between readings |
+|---|---:|---:|---|
+| 4 January to 11 February 2022 | 1,026 | 106 (10%) | 5 on all channels |
+| 1 to 2 June 2022 (about 15 hours) | 1,097 | 328 (30%) | 1 on five channels, 5 on two |
+
+## How the data is split
+
+A split divides the 2,123 segments into **training** (the model learns from them) and **test**
+(the model is judged on them). A segment always goes to one side as a whole.
+
+![Training and test segments in time order for the published split, the two time splits and one matched control for each](docs/images/splits.png)
+
+| Split | How it is made | Training (anomalies) | Test (anomalies) |
+|---|---|---:|---:|
+| **Published** | Random, by the dataset's authors | 1,594 (321) | 529 (113) |
+| **Months ahead** | January and February for training, June for test | 1,026 (106) | 1,097 (328) |
+| **Hours ahead** | Oldest 1,594 for training, newest 529 for test. The cut is on 2 June at 05:51 UTC | 1,594 (259) | 529 (175) |
+
+### The matched controls
+
+Months ahead does not only change *time*. Compared with the published split it also has fewer training
+segments and more anomalies in the test set. If the score drops, any of these could be the reason.
+
+So each time split gets **99 random twins**. A twin puts exactly as many segments of every channel and class
+into training as the time split does, but picks *which ones* at random. For example, channel `CADC0872`
+has 131 anomalies:
+
+| | Training | Test | Which ones go to training? |
+|---|---:|---:|---|
+| Months ahead | 53 | 78 | the 53 from January and February |
+| Each of its 99 twins | 53 | 78 | any 53, chosen at random |
+
+The same is done for all channels, for normal and anomalous segments. The only difference left is time.
+If the time split scores lower than its twins, time order is the reason.
+
+**In total:** 1 published + 2 time splits + 2 × 99 twins = **201 splits**.
+
+### Two versions of the telemetry
+
+In June most channels were read five times as often, which alone changes features such as `len`.
+All 201 splits therefore run twice:
+
+- **As sampled:** the original readings.
+- **Thinned to 5 s:** the 1-second segments keep one reading per 5 seconds, so both periods look alike. The features are then computed again.
+
+## What the GRU and the CNN see
 
 They get no features. They get the **whole segment**, from its first to its last reading, as 256 numbers, and
 return one number: the probability that the segment is an anomaly. They do not say *where* in the segment the problem is.
@@ -132,55 +202,6 @@ AUC-PR, mean of 5 random seeds for months ahead and 3 for the others.
 One caution: the training settings were chosen for the resized input, which may favour it a little. The script and
 all 44 results are in [`experiments/`](experiments/). They use the pinned software, but are not part of the pipeline,
 because they take about three hours.
-
-### When was it recorded?
-
-In two periods, with nothing in between:
-
-| Period | Segments | Anomalies | Seconds between readings |
-|---|---:|---:|---|
-| 4 January to 11 February 2022 | 1,026 | 106 (10%) | 5 on all channels |
-| 1 to 2 June 2022 (about 15 hours) | 1,097 | 328 (30%) | 1 on five channels, 5 on two |
-
-## How the data is split
-
-A split divides the 2,123 segments into **training** (the model learns from them) and **test**
-(the model is judged on them). A segment always goes to one side as a whole.
-
-![Training and test segments in time order for the published split, the two time splits and one matched control for each](docs/images/splits.png)
-
-| Split | How it is made | Training (anomalies) | Test (anomalies) |
-|---|---|---:|---:|
-| **Published** | Random, by the dataset's authors | 1,594 (321) | 529 (113) |
-| **Months ahead** | January and February for training, June for test | 1,026 (106) | 1,097 (328) |
-| **Hours ahead** | Oldest 1,594 for training, newest 529 for test. The cut is on 2 June at 05:51 UTC | 1,594 (259) | 529 (175) |
-
-### The matched controls
-
-Months ahead does not only change *time*. Compared with the published split it also has fewer training
-segments and more anomalies in the test set. If the score drops, any of these could be the reason.
-
-So each time split gets **99 random twins**. A twin puts exactly as many segments of every channel and class
-into training as the time split does, but picks *which ones* at random. For example, channel `CADC0872`
-has 131 anomalies:
-
-| | Training | Test | Which ones go to training? |
-|---|---:|---:|---|
-| Months ahead | 53 | 78 | the 53 from January and February |
-| Each of its 99 twins | 53 | 78 | any 53, chosen at random |
-
-The same is done for all channels, for normal and anomalous segments. The only difference left is time.
-If the time split scores lower than its twins, time order is the reason.
-
-**In total:** 1 published + 2 time splits + 2 × 99 twins = **201 splits**.
-
-### Two versions of the telemetry
-
-In June most channels were read five times as often, which alone changes features such as `len`.
-All 201 splits therefore run twice:
-
-- **As sampled:** the original readings.
-- **Thinned to 5 s:** the 1-second segments keep one reading per 5 seconds, so both periods look alike. The features are then computed again.
 
 ## See the results in one command
 
@@ -339,8 +360,8 @@ opssat-time-split/
 │   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
 │   └── fixtures/                 #   reference metrics made with scikit-learn
 ├── docs/
-│   ├── make_figures.R            #   draws the two figures of this README
-│   └── images/                   #   those two figures
+│   ├── make_figures.R            #   draws the three figures of this README
+│   └── images/                   #   those three figures
 ├── tproject.toml                 # the R and Python packages this project needs
 ├── flake.nix, flake.lock         # exact versions of everything, for Nix
 ├── Dockerfile, .dockerignore     # recipe for the Docker image

@@ -1,4 +1,4 @@
-# Draws the two README figures from the raw data. Run by hand from the root:
+# Draws the three README figures from the raw data. Run by hand from the root:
 #   nix develop --command Rscript docs/make_figures.R
 library(ggplot2)
 source("src/plots.R")
@@ -6,19 +6,61 @@ source("src/plots.R")
 telemetry <- read.csv("data/segments.csv")
 published <- read.csv("data/dataset.csv")
 
-# Figure 1: four real segments from one magnetometer channel ---------------------
-examples <- c("85" = "Segment 85: normal", "118" = "Segment 118: normal",
-              "214" = "Segment 214: anomaly", "141" = "Segment 141: anomaly")
-signals <- telemetry[telemetry$segment %in% names(examples), ]
-signals$second <- ave(seq_len(nrow(signals)), signals$segment, FUN = seq_along) - 1
-signals$title <- factor(examples[as.character(signals$segment)], levels = examples)
-figure_1 <- ggplot(signals, aes(second, value * 1e5, colour = factor(anomaly))) +
-  geom_line(linewidth = 0.7) +
-  facet_wrap(~title, nrow = 1, scales = "free") +
-  scale_colour_manual(values = c("0" = "#257de0", "1" = "#f47230"), guide = "none") +
-  labs(x = "Seconds since the start of the segment", y = "CADC0872 (x 0.00001)") +
-  report_theme()
-ggsave("docs/images/segments.png", figure_1, width = 10, height = 2.7, dpi = 170, bg = "white")
+# Figure 1: real segments, normal and anomalous, from both kinds of sensor ----------
+examples <- data.frame(
+  segment = c(122, 104, 24, 288, 1665, 1080, 1718, 819),
+  title = c("Normal: one smooth wave", "Anomaly: drops to zero",
+            "Anomaly: a minute at zero", "Anomaly: sudden spike",
+            "Normal: one smooth hill", "Anomaly: short dip",
+            "Anomaly: falls to zero twice", "Anomaly: three bumps")
+)
+examples$panel <- factor(sprintf("%s\nSegment %d", examples$title, examples$segment),
+                         levels = sprintf("%s\nSegment %d", examples$title, examples$segment))
+signals <- merge(telemetry, examples, by = "segment")
+signals <- signals[order(signals$segment, signals$timestamp), ]
+time <- as.numeric(as.POSIXct(signals$timestamp, format = "%Y-%m-%dT%H:%M:%OS", tz = "UTC"))
+signals$second <- time - ave(time, signals$segment, FUN = min)
+draw_row <- function(segments, sensor) {
+  ggplot(signals[signals$segment %in% segments, ], aes(second, value, colour = factor(anomaly))) +
+    geom_line(linewidth = 0.8) +
+    facet_wrap(~panel, nrow = 1, scales = "free") +
+    scale_colour_manual(values = c("0" = "#257de0", "1" = "#f47230"), guide = "none") +
+    labs(x = "Seconds since the start of the segment", y = NULL, title = sensor) +
+    report_theme() +
+    theme(axis.text.y = element_blank(), plot.title = element_text(size = 13, face = "bold"),
+          strip.text = element_text(size = 10.5))
+}
+figure_1 <- patchwork::wrap_plots(
+  draw_row(c(122, 104, 24, 288), "Magnetometer (magnetic field)"),
+  draw_row(c(1665, 1080, 1718, 819), "Photodiode (light)"), ncol = 1
+)
+ggsave("docs/images/segments.png", figure_1, width = 11, height = 6, dpi = 170, bg = "white")
+
+# Figure 3: what the detectors receive for one segment ------------------------------
+one <- signals[signals$segment == 104, ]
+row <- published[published$segment == 104, ]
+left <- ggplot(one, aes(second, value)) +
+  geom_point(size = 0.9, colour = "#f47230") +
+  labs(x = "Seconds", y = NULL, title = sprintf("Raw segment: %d readings", nrow(one))) +
+  report_theme() + theme(axis.text.y = element_blank())
+shown <- c("mean", "var", "len", "duration", "n_peaks", "diff_peaks", "kurtosis", "skew")
+numbers <- data.frame(y = rev(seq_along(shown)), name = shown,
+                      value = vapply(shown, function(f) format(signif(row[[f]], 3)), ""))
+middle <- ggplot(numbers) +
+  geom_text(aes(0, y, label = name), hjust = 0, size = 4, colour = "#191919") +
+  geom_text(aes(1, y, label = value), hjust = 1, size = 4, colour = "#191919") +
+  annotate("text", x = 0, y = 0, label = "... and 10 more", hjust = 0, size = 4, colour = "#666666") +
+  xlim(-0.05, 1.05) + ylim(-0.6, length(shown) + 0.4) +
+  labs(title = "Form 1: 18 features") + theme_void(base_size = 12) +
+  theme(plot.title = element_text(colour = "#191919", size = 14))
+moments <- seq(min(one$second), max(one$second), length.out = 256)
+spread <- sqrt(mean((one$value - mean(one$value))^2))
+curve <- data.frame(point = 1:256, value = (approx(one$second, one$value, moments)$y - mean(one$value)) / spread)
+right <- ggplot(curve, aes(point, value)) +
+  geom_line(linewidth = 0.8, colour = "#f47230") +
+  labs(x = "Point", y = NULL, title = "Form 2: 256 normalised points") + report_theme()
+figure_3 <- patchwork::wrap_plots(left, middle, right, nrow = 1, widths = c(1, 0.75, 1))
+ggsave("docs/images/forms.png", figure_3, width = 11, height = 3.3, dpi = 170, bg = "white")
 
 # Figure 2: which segments each split trains on ------------------------------------
 start <- tapply(telemetry$timestamp, telemetry$segment, min)
