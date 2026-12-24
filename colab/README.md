@@ -10,6 +10,8 @@ test **Chronos-3**, a time series model that was trained on other data by Amazon
 | `results.csv` | The same numbers as a table, made by `make_table.py`. The pipeline reads this file. |
 | `gru_inputs.ipynb` | A second run, only for the GRU: should it read resized or original signals? |
 | `gru_inputs.json` | What that notebook returned, unchanged. |
+| `transformer.ipynb` | A third run: a tiny Transformer against the GRU. |
+| `transformer.json` | What that notebook returned, unchanged. |
 
 **This part is not reproducible in the strict sense of the pipeline.** Colab's package versions change over time and
 are not pinned by Nix. It is evidence next to the pipeline. The most important result, the GRU, is therefore trained

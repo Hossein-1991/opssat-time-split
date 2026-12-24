@@ -263,6 +263,28 @@ normalising then enlarges the noise until it looks like a real signal. That is t
 The notebook and its results are in [`colab/`](colab/README.md). They come from a GPU and are not pinned by Nix. An earlier, smaller test with the
 pinned software, but without separate tuning, gave the same order months ahead for the best and the worst version; it is in [`experiments/`](experiments/).
 
+### Would a Transformer be better?
+
+Not on this dataset. A tiny Transformer got the same 256 points, splits, random seeds and random controls as the GRU:
+
+| Model | Published split | Hours ahead | Months ahead | Random controls | Gap |
+|---|---:|---:|---:|---:|---:|
+| **GRU** (6,849 parameters) | **0.98** | **0.99** | **0.96** | **0.97** | **0.01** |
+| Tiny Transformer, trained here (10,209 parameters) | 0.97 | 0.98 | 0.92 | 0.96 | 0.04 |
+
+AUC-PR, mean of five random seeds. The controls are 30 random splits matched to *months ahead*.
+
+- **The GRU wins on every split.** Months ahead, its worst seed (0.951) beats the Transformer's best (0.932).
+- **The Transformer misses more anomalies in June:** 78 of 328, against 34 for the GRU. False alarms are about equal (21 and 23).
+- **Combining them does not help.** Of the 34 anomalies that the GRU misses, the Transformer misses 31 as well. The average of both models scores lower than the GRU alone.
+- **Training from scratch is no better than a large pretrained model.** Chronos-3, trained by Amazon on other data, reaches 0.93 months ahead when a
+  logistic regression learns from its description of each curve.
+
+The Transformer cuts the curve into 31 half-overlapping patches of 16 points. It has one layer, width 32, 4 attention heads and dropout 0.2, and is trained for 80 epochs
+with a highest learning rate of 0.001. Patch size, number of layers, learning rate and epochs were chosen from 24 combinations by the same cross-validation as for the GRU.
+With only about 1,000 to 1,600 training segments, a likely reason for its lower score is that Transformers usually need more data. This was not tested.
+Notebook and results: [`colab/`](colab/README.md).
+
 ## See the results in one command
 
 You only need [Docker](https://docs.docker.com/get-docker/). The image holds the finished pipeline: environment, results
@@ -410,6 +432,8 @@ opssat-time-split/
 │   ├── colab_results.json        #   what the notebook returned, unchanged
 │   ├── gru_inputs.ipynb         #   second notebook: what should the GRU read?
 │   ├── gru_inputs.json          #   what it returned, unchanged
+│   ├── transformer.ipynb        #   third notebook: a tiny Transformer against the GRU
+│   ├── transformer.json         #   what it returned, unchanged
 │   ├── make_table.py             #   turns the JSON file into results.csv
 │   ├── results.csv               #   the table the report shows
 │   └── README.md                 #   how the run was done
