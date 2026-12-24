@@ -180,6 +180,60 @@ lasted are no longer visible.
 
 The code is `resample_curve()` in [`src/features.py`](src/features.py).
 
+### The exact CNN and GRU
+
+Both read the same 256 points, both are small, and both end in the same way: take the mean and the maximum over the
+whole signal, then let one last layer turn those numbers into a probability. The mean says how common a pattern is, the maximum whether it occurs at all.
+
+```mermaid
+flowchart LR
+  curve["256 points"] --> conv["CNN: 4 convolution layers<br>look for local patterns"] --> pool1["mean and maximum<br>64 numbers"] --> out1["dropout, 1 output"]
+  curve --> gru["GRU: 32 units forwards,<br>32 units backwards"] --> pool2["mean and maximum<br>128 numbers"] --> out2["dropout, 1 output"]
+```
+
+**CNN, layer by layer** (7,409 parameters)
+
+| Layer | Filters | Kernel | Stride | Output: channels × length |
+|---|---:|---:|---:|---:|
+| Input | | | | 1 × 256 |
+| Convolution 1 | 16 | 9 | 4 | 16 × 64 |
+| Convolution 2 | 16 | 5 | 2 | 16 × 32 |
+| Convolution 3 | 32 | 5 | 2 | 32 × 16 |
+| Convolution 4 | 32 | 3 | 1 | 32 × 16 |
+| Mean and maximum over the length | | | | 64 |
+| Dropout 0.2, then linear layer | | | | 1 |
+
+Each convolution has a padding of half its kernel and is followed by batch normalisation and ReLU.
+
+**GRU, layer by layer** (6,849 parameters)
+
+| Layer | Setting | Output |
+|---|---|---:|
+| Input | One point at a time | 256 × 1 |
+| GRU | 1 layer, 32 hidden units, bidirectional | 256 × 64 |
+| Mean and maximum over the length | | 128 |
+| Dropout 0.2, then linear layer | | 1 |
+
+**Training**
+
+| Setting | CNN | GRU |
+|---|---|---|
+| Highest learning rate | 0.006 | 0.01 |
+| Epochs | 20 | 40 |
+| Batch size | 64 | 64 |
+| Optimiser | AdamW, weight decay 0.001 | AdamW, weight decay 0.001 |
+| Learning rate schedule | One cycle: rises, then falls to almost zero | The same |
+| Gradient clipping | None | 1.0 |
+| Loss | Binary cross-entropy | Binary cross-entropy |
+| Alarm | Probability of at least 0.5 | Probability of at least 0.5 |
+| Random seed | 2137 | 2137 |
+
+The CNN was chosen by cross-validation inside the published training set. The GRU's learning rate and epochs were chosen the same way, by 5-fold cross-validation, from 0.001, 0.003 and 0.01,
+and from 20 and 40 epochs. Its other settings were fixed in advance, not searched. In the [GPU run](colab/README.md), the CNN went through the same search and
+also used 0.01 and 40 epochs, so its settings there differ from this table.
+
+The code is `CurveNetwork`, `RecurrentNetwork` and `train_network()` in [`src/detectors.py`](src/detectors.py).
+
 ### Does a GRU need resizing?
 
 A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on four versions of the input:
