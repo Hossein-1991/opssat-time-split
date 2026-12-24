@@ -5,7 +5,7 @@
 - **The published features do not survive the change of conditions.** Between February and June the sampling
   rate, duration and level of the signals changed, and the features carry those changes into the model.
 - **Normalising each segment first fixes most of it**, for XGBoost and for networks on the raw curve.
-- **The GRU is the best detector.** On the published split it reaches an F1 of 0.95, level with the best model in the paper (0.946).
+- **The GRU is the best detector.** On the published split it reaches an F1 of 0.95 in the pipeline, level with the best model in the paper (0.946). Over five random seeds on a GPU it ranges from 0.92 to 0.95.
 - **A straight line without any training** ranks June segments better than every detector on the published features. Its alarm threshold does not carry over, though: its F1 there is only 0.65.
 - **Hours ahead** (within June) there is hardly any loss: 0.96 against 0.97.
 
@@ -236,26 +236,32 @@ The code is `CurveNetwork`, `RecurrentNetwork` and `train_network()` in [`src/de
 
 ### Does a GRU need resizing?
 
-A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on four versions of the input:
+A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on four versions of
+the input. Each version got its own best learning rate and number of epochs, so the comparison is fair.
 
-| What the GRU reads | Published split | Hours ahead | Months ahead |
-|---|---:|---:|---:|
-| **256 points, normalised** (used in this project) | **0.98** | **0.99** | **0.95** |
-| Original length, normalised | 0.97 | 0.98 | 0.91 |
-| Original length, one reading per 5 seconds, normalised | 0.97 | 0.98 | 0.91 |
-| Original length, **not** normalised per segment | 0.98 | 0.97 | **0.87** |
+| What the GRU reads | Published split | Hours ahead | Months ahead | Random controls | Gap |
+|---|---:|---:|---:|---:|---:|
+| **256 points, normalised** (used in this project) | 0.98 | **0.99** | **0.96** | 0.97 | **0.01** |
+| Original length, normalised | 0.98 | 0.98 | 0.90 | 0.96 | 0.07 |
+| Original length, one reading per 5 seconds, normalised | 0.97 | 0.97 | 0.91 | 0.96 | 0.05 |
+| Original length, **not** normalised per segment | 0.98* | 0.98 | **0.87** | 0.96 | **0.09** |
 
-AUC-PR, mean of 5 random seeds for months ahead and 3 for the others.
+AUC-PR, mean of five random seeds. The controls are 30 random splits matched to *months ahead*; the gap is controls minus months ahead.
+\* Median: one of the five training runs failed (0.64), and the mean with it is 0.91.
 
-- **Resizing helps, most of all months ahead.** There, each of the five seeds was better with resizing than any seed without it.
-- **Normalising helps too.** Without it, the GRU looks almost as good as the best one on the published random
-  split, but it is clearly the weakest on June. The random split hides the problem.
-- **Equal sampling alone is not the explanation.** Keeping one reading per 5 seconds at the original length
-  does not help. So this test shows *that* resizing works here, not exactly why.
+- **Resizing helps on later data.** Months ahead, its worst seed (0.951) beats the best seed of every other version (0.919).
+- **Normalising helps too.** Without it, the GRU looks just as good on the published random split, but it loses the most on June.
+  The random split hides the problem.
+- **Equal sampling alone is not the explanation.** One reading per 5 seconds at the original length closes only a small part of the gap.
+  So this test shows *that* resizing works here, not exactly why.
+- **40 or 80 epochs makes no clear difference.** This test chose 80 epochs. The pipeline keeps 40, because in cross-validation both score 0.97.
 
-One caution: the training settings were chosen for the resized input, which may favour it a little. The script and
-all 44 results are in [`experiments/`](experiments/). They use the pinned software, but are not part of the pipeline,
-because they take about three hours.
+**Where the GRU is still wrong.** Months ahead it misses 34 of 328 anomalies and raises 23 false alarms among 769 normal segments (average of the five seeds).
+15 of those false alarms come from one light sensor, CADC0894. They are mostly segments in which it received very little light:
+normalising then enlarges the noise until it looks like a real signal. That is the price of ignoring how strong a signal is.
+
+The notebook and its results are in [`colab/`](colab/README.md). They come from a GPU and are not pinned by Nix. An earlier, smaller test with the
+pinned software, but without separate tuning, gave the same order months ahead for the best and the worst version; it is in [`experiments/`](experiments/).
 
 ## See the results in one command
 
@@ -402,6 +408,8 @@ opssat-time-split/
 ├── colab/                        # the extra GPU run, outside the pipeline
 │   ├── opssat_rnn_and_zero_shot.ipynb  # GRU, CNN, LSTM and Chronos-3
 │   ├── colab_results.json        #   what the notebook returned, unchanged
+│   ├── gru_inputs.ipynb         #   second notebook: what should the GRU read?
+│   ├── gru_inputs.json          #   what it returned, unchanged
 │   ├── make_table.py             #   turns the JSON file into results.csv
 │   ├── results.csv               #   the table the report shows
 │   └── README.md                 #   how the run was done
