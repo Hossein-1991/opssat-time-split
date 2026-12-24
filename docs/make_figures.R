@@ -81,9 +81,9 @@ hours <- rank <= sum(table$train)
 splits <- list(
   "Published random split" = table$train == 1,
   "Time split: months ahead" = months,
-  "   one of its 99 matched controls" = matched(months),
+  "   one of its 99 random twins" = matched(months),
   "Time split: hours ahead" = hours,
-  "   one of its 99 matched controls " = matched(hours)
+  "   one of its 99 random twins " = matched(hours)
 )
 long <- do.call(rbind, lapply(names(splits), function(name) {
   data.frame(split = name, rank = rank, role = ifelse(splits[[name]], "Training", "Test"))

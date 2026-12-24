@@ -79,7 +79,7 @@ learned from the first period still work in the second?
 A model first learns from segments whose label it can see. This is **training**. Then it gets segments that it has never seen, and we
 compare its answers with the labels. This is the **test**. A **split** decides which segment is used for what.
 
-![Training and test segments in time order for the published split, the two time splits and one matched control for each](docs/images/splits.png)
+![Training and test segments in time order for the published split, the two time splits and one random twin for each](docs/images/splits.png)
 
 | Split | How it is made | Training (anomalies) | Test (anomalies) |
 |---|---|---:|---:|
@@ -92,18 +92,32 @@ That makes the test easy. *Months ahead* is the honest test for our question.
 
 ### Why random twins?
 
-Months ahead does not only change *time*. It also has fewer training segments and more anomalies in the test set than the published split.
-If the score drops, any of these could be the reason.
+Suppose *months ahead* scores lower than *published*. There are three possible reasons:
 
-So each time split gets **99 random twins** (called *controls* in the code and figures). A twin puts exactly as many segments of every channel and class
-into training as the time split does, but picks *which ones* at random. For example, channel `CADC0872` has 131 anomalies:
+1. The test segments are from a **later time**.
+2. The model had **less to learn from**: 1,026 training segments instead of 1,594, and 106 anomalies instead of 321.
+3. The test set has **more anomalies**: 328 instead of 113. That changes the score too.
 
-| | Training | Test | Which ones go to training? |
-|---|---:|---:|---|
-| Months ahead | 53 | 78 | the 53 from January and February |
-| Each of its 99 twins | 53 | 78 | any 53, chosen at random |
+We could not tell which one it is. So each time split gets **random twins** (called *controls* in the code). A twin is mixed at random,
+like the published split, but it has **exactly the same numbers as its time split**:
 
-The only difference left is time. **If months ahead scores lower than its twins, time is the reason.**
+| Split | Mixed at random? | Training (anomalies) | Test (anomalies) |
+|---|---|---:|---:|
+| Published | yes | 1,594 (321) | 529 (113) |
+| **Months ahead** | no, by time | **1,026 (106)** | **1,097 (328)** |
+| Each twin of months ahead | yes | **1,026 (106)** | **1,097 (328)** |
+| **Hours ahead** | no, by time | **1,594 (259)** | **529 (175)** |
+| Each twin of hours ahead | yes | **1,594 (259)** | **529 (175)** |
+
+Reasons 2 and 3 are now the same for a time split and its twins. **Only reason 1 is left: if the time split scores lower than its twins, time is the reason.**
+
+It is like testing a medicine. You compare the patients with people of the same age and weight, not with just anyone.
+Then a difference comes from the medicine and not from age.
+
+- **The numbers match for every sensor too.** For example, sensor `CADC0872` has 131 anomalies. Months ahead puts the 53 from January and February
+  into training. Each twin also puts 53 into training, but any 53, chosen at random.
+- **Why 99 twins?** One random mix can be easy or hard just by luck. Between the 99 twins of a time split, only the random seed changes.
+- **Why keep the published split?** The dataset's authors used it, so it lets us compare our scores with their paper. For the question about time, only the twins count.
 
 In total: 1 published + 2 time splits + 2 × 99 twins = **201 splits**.
 
