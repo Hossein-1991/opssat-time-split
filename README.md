@@ -55,6 +55,7 @@ These are the rows where it drops:
 | 104 | CADC0872 | 2022-06-02 05:47:11 | **0** | 1 |
 
 `anomaly` is 1 in all 175 rows, also where the signal looks fine, because the label belongs to the whole segment.
+(The file also has a column called `label`. It says "anomaly" in every row, also for normal segments, so it is not used.)
 
 **`data/dataset.csv` is a summary, made by the dataset's authors. One row is one segment**, so segment 104 has a single row:
 
@@ -123,7 +124,8 @@ In total: 1 published + 2 time splits + 2 × 99 twins = **201 splits**.
 
 ## 3. From signal to model input
 
-Segments have different lengths, from 8 to 1,040 readings. Most models need an input of a fixed size, so each segment is first
+Segments have very different lengths. The shortest are 1069 and 1074, with only **8 readings** each (one every 5 seconds, so 35 seconds).
+The longest is 322, with **1,040 readings** (about 17 minutes). Half of all segments have 70 readings or fewer. Most models need an input of a fixed size, so each segment is first
 brought into one of two forms:
 
 ![Segment 104 three times: its 175 raw readings, a list with some of its 18 features, and its curve of 256 normalised points](docs/images/forms.png)
@@ -156,22 +158,45 @@ The pipeline calculates both forms from `segments.csv`. The authors' own 18 feat
 
 ### How a signal becomes a curve
 
-**1. Resizing to 256 points.** A GRU gets a list of numbers and does not know how much time lies between them. The same
-10-second signal therefore looks different when it is read more often:
+**1. Resizing to 256 points.**
 
-| | The list the GRU would get | Resized to 5 points |
+The GRU gets only the values, one after the other. It does not get the times. That is a problem, because some sensors were read every
+5 seconds and others every second.
+
+Imagine one signal that lasts 10 seconds and rises from 2 to 8. We read it twice:
+
+| How often it is read | What the GRU would get | After resizing to 5 points |
 |---|---|---|
-| One reading every 5 seconds, as in January | `2, 4, 8` | `2, 3, 4, 6, 8` |
-| One reading every second, as in most June signals | `2, 2.4, 2.8, 3.2, 3.6, 4, 4.8, 5.6, 6.4, 7.2, 8` | `2, 3, 4, 6, 8` |
+| Every 5 seconds, as in January | 3 numbers: `2, 4, 8` | `2, 3, 4, 6, 8` |
+| Every second, as for most June segments | 11 numbers: `2, 2.4, 2.8, 3.2, 3.6, 4, 4.8, 5.6, 6.4, 7.2, 8` | `2, 3, 4, 6, 8` |
 
-Resizing reads the signal at evenly spaced moments. Where a moment falls between two readings, it takes the
-value on the straight line between them: at 2.5 seconds, halfway between 2 and 4, that is 3. The project uses 256 points instead of 5.
+It is the same signal, but the GRU would get two different lists. In the first list the values seem to rise quickly, in the second slowly.
+After resizing, both lists are the same.
+
+How it works: we choose evenly spaced moments, here 0, 2.5, 5, 7.5 and 10 seconds, and take the value of the signal at each of them. If there is no
+reading at a moment, we take the value on the straight line between its two neighbours. At 2.5 seconds, halfway between 2 and 4, that is 3.
+The project does the same with 256 points instead of 5.
 
 | Segments | Number | Effect |
 |---|---:|---|
 | Shorter than 256 readings | 1,748 | Points are filled in. This adds no new information. |
 | Longer than 256 readings | 371 | Some detail is lost. A spike of a single reading can disappear. |
 | Exactly 256 readings | 4 | Almost no change |
+
+**Why 256?** There is nothing special about this exact number. It is a compromise:
+
+- **Not too short:** 82% of the segments have 256 readings or fewer, so they lose almost nothing.
+- **Not too long:** more points make the GRU slower.
+- **A power of two** is a habit in deep learning, because layers often halve the length: in the CNN it goes 256 → 64 → 32 → 16.
+
+A test afterwards, with cross-validation inside the published training set, shows that it is a reasonable choice:
+
+| Points | 32 | 64 | 128 | **256** | 512 |
+|---|---:|---:|---:|---:|---:|
+| GRU, AUC-PR | 0.926 | 0.966 | 0.971 | **0.971** | 0.974 |
+| CNN, AUC-PR | 0.897 | 0.920 | 0.945 | **0.960** | 0.965 |
+
+With 32 points both models are clearly worse, and the CNN needs about 256 to do well. 512 points is only slightly better, but takes about twice as long. The script is in [`experiments/`](experiments/).
 
 **2. Normalising.** Subtract the segment's own mean, then divide by its own standard deviation:
 
@@ -186,17 +211,30 @@ lasted are no longer visible.
 
 The code is `resample_curve()` in [`src/features.py`](src/features.py).
 
-### Two versions of the readings
+### Why everything is calculated twice
 
-In June most sensors were read five times as often. That alone changes features such as `len`, even if the signal is the same.
-Every split is therefore calculated twice (the GRU only with the original readings):
+In January and February, every sensor was read once every 5 seconds. In June, five of the seven sensors were read once every second. So a June
+segment can have five times as many readings, **although the signal itself has not changed**. Some features then change too. Segment 104 again:
 
-- **As sampled:** the original readings.
-- **Thinned to 5 s:** segments with one reading per second keep only one reading per 5 seconds, so both periods look alike.
+| Segment 104 | Readings | `len` | `smooth10_n_peaks` | `diff2_peaks` |
+|---|---|---:|---:|---:|
+| **Original:** one reading per second | all 175 | 175 | 2 | 5 |
+| **Thinned:** one reading per 5 seconds | every fifth one: 35 | 35 | 1 | 1 |
+
+If a model gets worse in June, is it because the *satellite's signals* changed, or only because they were *read more often*?
+To find out, we calculate everything twice:
+
+1. **With the original readings** (called `as_sampled` in the code).
+2. **With thinned readings** (called `harmonised`). Segments with one reading per second keep only every fifth reading. Then January and June are read equally often.
+
+The four learning models on features score 0.74 in June with the original readings and 0.81 with thinned ones; their twins score 0.94 both times (AUC-PR).
+So the reading speed explains a part of the loss, but not most of it.
+
+All tables on this page use the original readings, unless they say otherwise. The GRU was only run with those, because it is slow.
 
 ## 4. The models
 
-Every model gets one segment and returns two things: a **score** (how suspicious is this segment?) and an **alarm** (yes or no).
+Every model gets one segment. **Every model returns both** a **score** (a number: how suspicious is this segment?) and an **alarm** (yes or no).
 There are nine:
 
 | Model | Input | How it works, in plain words |
@@ -211,8 +249,13 @@ There are nine:
 | **GRU** | Curve | Reads the curve point by point and remembers what came before. **The best model.** |
 | **Straight line** | Curve | No learning at all. It continues the curve with a straight line and measures how wrong the line is. The simple baseline. |
 
-**When is it an alarm?** For models that learn from labels: when their probability of an anomaly is at least 0.5.
-Isolation forest and straight line give no probability. They raise an alarm when the score is higher than about 80% of the scores in the training set.
+**The score is not always a probability.** This is the only difference in what the models return:
+
+| | Seven models that learn from labels | Straight line | Isolation forest |
+|---|---|---|---|
+| **Score** | A probability from 0 to 1 | The size of its largest error, from 0 upwards | How unusual the segment is |
+| **Alarm, if** | the probability is at least 0.5 | the score is higher than 80% of the scores in the training set | the same |
+| **Example:** segment 104 | GRU: 0.998 → alarm | 3.30, limit 0.27 → alarm | 0.48 → alarm |
 
 <details>
 <summary>Exact layers, sizes and training settings of the CNN and the GRU</summary>
@@ -264,45 +307,117 @@ The code is `CurveNetwork`, `RecurrentNetwork` and `train_network()` in [`src/de
 
 ### How the straight line works
 
-It takes the last 8 points, draws a line through them, and uses it to predict the next 16 points. Then it moves on and repeats this along the curve,
-forwards and backwards. The largest error is the score. A smooth curve gives a small error. A sudden jump gives a large one.
+**It is not trained.** It is a simple rule: *"a normal signal goes on more or less as before"*.
+
+1. Take 8 neighbouring points and draw a straight line through them.
+2. Continue that line for the next 16 points. This is the prediction.
+3. Compare it with the real 16 points. The average distance is the error.
+4. Move along the curve and repeat, forwards and backwards.
+5. **The largest error is the score.**
+
+A small example with 4 points instead of 8. The points are `2, 4, 6, 8`, so the line predicts `10, 12`:
+
+| What really comes next | Error | Meaning |
+|---|---:|---|
+| `10, 12` | 0 | The signal goes on as before |
+| `0, 0` | 11 | The signal suddenly dropped |
+
+**When is it an alarm?** The training data is used for one thing only: to find the limit. We calculate the score of all training segments and take the value that
+80% of them stay below. Their labels are not used. For *months ahead* this limit is 0.27.
+
+| Segment | What it is | Score | Alarm? |
+|---|---|---:|---|
+| 122 | Normal | 0.15 | No, correct |
+| 104 | Anomaly, drops to zero | 3.30 | Yes, correct |
+| 1665 | Normal | 0.30 | **Yes, a false alarm** |
+
+The last row shows its weakness. In June this limit is too low: the straight line finds 320 of the 328 anomalies, but also raises 343 false alarms.
+The *order* of the scores is good (AUC-PR 0.91), but the *alarms* are not (F1 0.65).
 
 ## 5. The pipeline
 
-A pipeline is a list of steps in which each step uses the results of earlier ones. This one has **31 steps** and starts with one command.
-It is written in [T](https://github.com/b-rodrigues/tlang), a language that connects steps written in different languages.
+A pipeline is a chain of steps. Each step takes a table, does one job and gives a new table to the next step. You start it with one command, and at the end you get the report.
+
+This pipeline has **4 stages**:
 
 ```mermaid
 flowchart LR
-  a[("1. Read<br>the files")] --> b["2. Make features<br>and curves"] --> c["3. Check them against<br>the authors' file"]
-  b --> d["4. Make<br>201 splits"] --> e["5. Train and test<br>the models"]
-  b --> e --> f["6. Calculate<br>the scores"] --> h{{"8. Are the<br>conclusions true?"}}
-  b --> g["7. Find out why<br>June is harder"] --> h
-  c --> h --> i[["9. Write<br>the report"]]
+  a["<b>1. Prepare</b><br>signals become<br>model inputs<br><i>Python</i>"] --> b["<b>2. Predict</b><br>nine models<br>give their answers<br><i>Python</i>"] --> c["<b>3. Judge</b><br>how good are<br>the answers?<br><i>R</i>"] --> d["<b>4. Report</b><br>text, tables<br>and figures<br><i>R</i>"]
 
   classDef py fill:#dbeafc,stroke:#257de0,color:#191919
   classDef r fill:#fde6da,stroke:#f47230,color:#191919
-  class b,d,e py
-  class c,f,g,h r
+  class a,b py
+  class c,d r
 ```
 
-Blue parts are Python, orange parts are R.
+Let us follow **segment 104** (the one that drops to zero) through all four.
 
-| Part | What goes in | What happens | What comes out | Code |
-|---|---|---|---|---|
-| **1. Read** | Two CSV files, and the results of the GPU run | They are loaded | Three tables | `pipeline.t` |
-| **2. Features and curves** | 303,493 readings | Each segment becomes 18 features and a curve of 256 points, for both versions of the readings | One row per segment: 2,123 rows | `features.py` |
-| **3. Check** | Our features and the authors' | They are compared, segment by segment | How many differ | `audit.R` |
-| **4. Splits** | The time and label of each segment | 1 published split, 2 time splits and 198 random twins are made | One row per segment and split | `splits.py` |
-| **5. Models** | Features or curves, and the splits | Each model is trained and tested again for every split | One score and one alarm per tested segment | `detectors.py` |
-| **6. Scores** | All alarms and the true labels | F1 and AUC-PR are calculated, and time splits are compared with their twins | The result tables | `metrics.R`, `compare.R` |
-| **7. Why** | Features and splits | How far did each feature move? How close in time are training and test? | Explanations for the drop | `context.R` |
-| **8. Conclusions** | The result tables | 12 sentences of the report are tested. **If one is no longer true, the build stops** | A list of true conclusions | `claims.R` |
-| **9. Report** | Everything above | Text, tables and figures are put together | `report.html` | `report.qmd`, `plots.R` |
+### Stage 1: Prepare
 
-### What one step looks like
+**Job:** turn the raw readings into something a model can use, and decide which segments are for training.
 
-This is the step that makes the splits, copied from [`src/pipeline.t`](src/pipeline.t):
+The 175 readings of segment 104 become one row of features and one row with 256 points:
+
+| Table | Row of segment 104 |
+|---|---|
+| `features` | `len` 175, `duration` 174, `n_peaks` 2, and 15 more |
+| `curves` | -1.42, ..., 0.19, ..., -1.47 (256 numbers) |
+
+The table `splits` says for each of the 201 splits where the segment goes. Two of them as an example:
+
+| split | segment | used for |
+|---|---:|---|
+| published | 104 | test |
+| months ahead | 104 | test, because it was recorded in June |
+
+This stage also checks that our 18 features agree with the ones the authors published. (That small check is written in R.)
+
+### Stage 2: Predict
+
+**Job:** train each model on the training segments, then let it answer for the test segments. This is repeated for every split, because each split has other training segments.
+
+The result is one long table. These are the rows for segment 104 in *months ahead*:
+
+| model | split | segment | score | alarm |
+|---|---|---:|---:|---|
+| Logistic regression | months ahead | 104 | 0.63 | yes |
+| XGBoost | months ahead | 104 | 0.86 | yes |
+| GRU | months ahead | 104 | 0.998 | yes |
+
+The models do not see the correct answers of the test segments.
+
+### Stage 3: Judge
+
+**Job:** compare the answers with the true labels. Segment 104 is an anomaly, so all three alarms are correct.
+
+Doing this for all test segments gives one AUC-PR per model and split. Then *months ahead* is compared with its random twins:
+
+| model | months ahead | average of its twins | lost |
+|---|---:|---:|---:|
+| XGBoost | 0.75 | 0.94 | 0.19 |
+| GRU | 0.96 | 0.97 | 0.01 |
+
+This stage also looks for the reason: which features changed the most between winter and June?
+
+### Stage 4: Report
+
+**Job:** first check, then write.
+
+1. **Check:** the 12 main conclusions of the report are tested against the new numbers, for example *"the GRU has the best AUC-PR"*. If one is not true, everything stops and no report is written.
+2. **Write:** the tables and figures are put into `report.html`.
+
+### Why Python *and* R?
+
+Python alone could do all of this, also the scores. There are two reasons for using both:
+
+- **The course requires it.** A pipeline must use at least two languages and pass tables between them. T makes this easy, and showing it is part of this project.
+- **Each language does what it is good at.** The models need Python libraries such as PyTorch and XGBoost. Statistics, tables and figures are R's strength.
+
+The border is simple: **Python makes the predictions, R judges them.**
+
+### What one step looks like in the code
+
+The stages are divided into 31 small steps. This is the step that makes the splits, copied from [`src/pipeline.t`](src/pipeline.t):
 
 ```
 splits = pyn(
@@ -322,25 +437,30 @@ splits = pyn(
 
 All other steps look the same. The real work is in ordinary Python and R functions.
 
-### Why use a pipeline at all?
+### Why not just one long script?
 
-- **The order is always right.** Nobody has to remember which script runs first.
-- **Finished steps are saved.** Running it again without changes takes seconds. T uses the whole folder as input, so changing any file runs everything again.
-- **The software is always the same.** Nix installs the exact versions listed in `flake.lock`, on every computer.
-- **The report cannot be out of date.** Its results come directly from the pipeline.
+- **It saves time.** Finished steps are saved, so running it again without changes takes seconds. (T uses the whole folder as input, so changing any file runs everything again.)
+- **It cannot get mixed up.** T runs the steps in the right order, and the report always uses the newest numbers.
+- **It gives the same result on every computer.** Nix installs the exact software versions listed in `flake.lock`.
 
-### One segment on its way through the pipeline
+<details>
+<summary>More detail: the four stages in nine parts, with their files</summary>
 
-Segment 104, the one that drops to zero, in the *months ahead* split:
+Parts 1 to 4 belong to stage 1, part 5 to stage 2, parts 6 and 7 to stage 3, parts 8 and 9 to stage 4.
 
-| Part | What happens to segment 104 |
-|---|---|
-| 1. Read | 175 rows in `segments.csv` |
-| 2. Features | One row: `len` 175, `duration` 174, `n_peaks` 2, ... |
-| 2. Curve | 256 numbers. It starts at -1.42, is about 0.19 in the middle and ends at -1.47 |
-| 4. Splits | Recorded in June, so it is in the test set. Of the 99 twins, 28 use it for training and 71 for the test |
-| 5. Models | Logistic regression says 63%, XGBoost 86%, the GRU 99.8%. All three raise an alarm |
-| 6. Scores | Its label is 1, so the alarm is correct. It counts as one found anomaly |
+| Part | What goes in | What happens | What comes out | Code |
+|---|---|---|---|---|
+| **1. Read** | Two CSV files, and the results of the GPU run | They are loaded | Three tables | `pipeline.t` |
+| **2. Features and curves** | 303,493 readings | Each segment becomes 18 features and a curve of 256 points, for both versions of the readings | One row per segment: 2,123 rows | `features.py` |
+| **3. Check** | Our features and the authors' | They are compared, segment by segment | How many differ | `audit.R` |
+| **4. Splits** | The time and label of each segment | 1 published split, 2 time splits and 198 random twins are made | One row per segment and split | `splits.py` |
+| **5. Models** | Features or curves, and the splits | Each model is trained and tested again for every split | One score and one alarm per tested segment | `detectors.py` |
+| **6. Scores** | All alarms and the true labels | F1 and AUC-PR are calculated, and time splits are compared with their twins | The result tables | `metrics.R`, `compare.R` |
+| **7. Why** | Features and splits | How far did each feature move? How close in time are training and test? | Explanations for the drop | `context.R` |
+| **8. Conclusions** | The result tables | 12 sentences of the report are tested. **If one is no longer true, the build stops** | A list of true conclusions | `claims.R` |
+| **9. Report** | Everything above | Text, tables and figures are put together | `report.html` | `report.qmd`, `plots.R` |
+
+</details>
 
 <details>
 <summary>All 31 steps in one diagram</summary>
@@ -572,9 +692,11 @@ opssat-time-split/
 │   ├── make_table.py             #   turns the JSON file into results.csv
 │   ├── results.csv               #   the table the report shows
 │   └── README.md                 #   how the run was done
-├── experiments/                  # a side test, run by hand
+├── experiments/                  # two side tests, run by hand
 │   ├── gru_original_length.py    #   does the GRU need curves of equal length?
-│   └── gru_original_length.csv   #   its 44 results
+│   ├── gru_original_length.csv   #   its 44 results
+│   ├── curve_length.py           #   how many points should a curve have?
+│   └── curve_length.csv          #   its results
 ├── tests/
 │   ├── python/                   #   tests of features, splits, detectors and the Colab table
 │   ├── testthat/                 #   tests of the R functions

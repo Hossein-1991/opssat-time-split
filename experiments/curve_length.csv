@@ -1,0 +1,11 @@
+points,model,auc_pr
+32,gru,0.926
+32,raw_cnn,0.897
+64,gru,0.966
+64,raw_cnn,0.92
+128,gru,0.971
+128,raw_cnn,0.945
+256,gru,0.971
+256,raw_cnn,0.96
+512,gru,0.974
+512,raw_cnn,0.965
