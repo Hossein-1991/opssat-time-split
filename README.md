@@ -291,7 +291,11 @@ flowchart LR
 | **What it does** | Throws readings away | Makes 256 evenly spaced points |
 | **Used for** | One extra check | Every curve, always |
 
-**The answer.** This is the average AUC-PR of the four models that learn from the 18 published features:
+**Which models?** All models except the GRU were run twice, with original and with thinned readings: also the CNN and the straight line, which use curves.
+[Section 6](#june-with-the-thinned-readings-auc-pr) shows them one by one.
+
+**The answer.** The table shows only the average AUC-PR of four models: logistic regression, random forest, XGBoost and the neural network. They learn from the 18 published features, and
+those features depend the most on how often a sensor is read:
 
 | | June | Random twins | Lost |
 |---|---:|---:|---:|
@@ -434,22 +438,134 @@ Two scores are used. Both go from 0 to 1, and higher is better.
   about 0.30 in June, because 30% of the segments are anomalies.
 - **F1:** looks at the alarms. It is only high if most anomalies are found *and* most alarms are real.
 
-| Model | AUC-PR in June | AUC-PR of its twins | Lost because of time | F1 in June | F1 on the published split |
-|---|---:|---:|---:|---:|---:|
-| **GRU** | **0.96** | **0.97** | **0.01** | **0.89** | **0.95** |
-| CNN | 0.94 | 0.96 | 0.02 | 0.84 | 0.91 |
-| XGBoost, normalised | 0.93 | 0.96 | 0.03 | 0.78 | 0.94 |
-| Straight line | 0.91 | 0.93 | 0.02 | 0.65 | 0.89 |
-| Random forest | 0.85 | 0.95 | 0.10 | 0.70 | 0.92 |
-| XGBoost | 0.75 | 0.94 | 0.19 | 0.69 | 0.92 |
-| Neural network | 0.72 | 0.96 | 0.24 | 0.77 | 0.94 |
-| Logistic regression | 0.65 | 0.91 | 0.26 | 0.67 | 0.78 |
-| Isolation forest | 0.26 | 0.33 | 0.07 | 0.40 | 0.30 |
+### All random twins in one picture
 
-"In June" is the *months ahead* split, with the original readings. The GRU has 10 twins, all others have 99.
+![AUC-PR of every model with original and thinned readings. The random twins form a tight group for every model. The June result lies far below that group for the models that use the 18 published features, and close to it for the GRU, the CNN, the normalised XGBoost and the straight line](docs/images/twins.png)
+
+Each blue dot is **one** random twin, so each model has 99 blue dots (the GRU has 10). The orange diamond is the result in June.
+If the diamond lies inside the blue group, time makes no visible difference. If it lies far to the left, the model got worse because of time.
+
+**All 99 numbers for every model** are in [`results/twins_auc_pr.csv`](results/twins_auc_pr.csv) and [`results/twins_f1.csv`](results/twins_f1.csv).
+GitHub shows them as a table with one column per twin: `twin_01` to `twin_99`. The tables below show their average, lowest and highest value.
+
+### June, with the original readings (AUC-PR)
+
+| Model | June | Twins, average | Twins, lowest to highest | Lost |
+|---|---:|---:|---:|---:|
+| GRU (10 twins) | 0.956 | 0.967 | 0.960 to 0.978 | 0.011 |
+| CNN | 0.938 | 0.958 | 0.940 to 0.973 | 0.020 |
+| XGBoost, normalised | 0.933 | 0.964 | 0.945 to 0.976 | 0.031 |
+| Straight line | 0.909 | 0.928 | 0.914 to 0.943 | 0.019 |
+| Random forest | 0.845 | 0.947 | 0.930 to 0.961 | 0.102 |
+| XGBoost | 0.745 | 0.939 | 0.913 to 0.956 | 0.194 |
+| Neural network | 0.721 | 0.963 | 0.946 to 0.974 | 0.242 |
+| Logistic regression | 0.646 | 0.909 | 0.889 to 0.928 | 0.263 |
+| Isolation forest | 0.260 | 0.329 | 0.298 to 0.378 | 0.069 |
+
+How to read one row: XGBoost scores 0.745 in June. Its 99 twins score between 0.913 and 0.956. So June is worse than *all* 99 twins, and this cannot be bad luck with one random mix.
+
 A loss of 0.02 or less says little: even the straight line loses that much, although it learns nothing. The June segments are simply a little harder for it.
 
-**What this means:**
+### June, with the thinned readings (AUC-PR)
+
+Thinned means one reading per 5 seconds, as explained [above](#an-extra-check-was-june-only-read-more-often). Every model was trained and tested again with these, except the GRU.
+
+| Model | June | Twins, average | Twins, lowest to highest | Lost |
+|---|---:|---:|---:|---:|
+| GRU | not run | | | |
+| CNN | 0.909 | 0.945 | 0.926 to 0.962 | 0.036 |
+| XGBoost, normalised | 0.930 | 0.959 | 0.941 to 0.971 | 0.029 |
+| Straight line | 0.863 | 0.902 | 0.882 to 0.925 | 0.039 |
+| Random forest | 0.839 | 0.951 | 0.934 to 0.968 | 0.112 |
+| XGBoost | 0.829 | 0.937 | 0.909 to 0.957 | 0.108 |
+| Neural network | 0.821 | 0.958 | 0.940 to 0.971 | 0.137 |
+| Logistic regression | 0.730 | 0.912 | 0.892 to 0.925 | 0.182 |
+| Isolation forest | 0.246 | 0.299 | 0.273 to 0.324 | 0.053 |
+
+Compared with the original readings:
+
+- **Three models on the 18 features get better in June:** XGBoost (0.745 to 0.829), the neural network (0.721 to 0.821) and logistic regression (0.646 to 0.730). They still lose 0.11 to 0.18.
+- **The random forest does not improve** (0.845 and 0.839).
+- **The models on curves do not need thinning.** The CNN and the straight line even get worse, probably because thinning throws details away.
+
+### The alarms in June (F1)
+
+With the original readings:
+
+| Model | Anomalies found (of 328) | Missed | False alarms (of 769 normal) | F1 in June | F1, average of twins | F1 on the published split |
+|---|---:|---:|---:|---:|---:|---:|
+| GRU | 284 | 44 | 23 | 0.894 | 0.896 | 0.947 |
+| CNN | 243 | 85 | 11 | 0.835 | 0.837 | 0.908 |
+| XGBoost, normalised | 217 | 111 | 8 | 0.785 | 0.870 | 0.941 |
+| Straight line | 320 | 8 | 343 | 0.646 | 0.748 | 0.888 |
+| Random forest | 258 | 70 | 147 | 0.704 | 0.843 | 0.921 |
+| XGBoost | 248 | 80 | 143 | 0.690 | 0.839 | 0.918 |
+| Neural network | 234 | 94 | 49 | 0.766 | 0.850 | 0.936 |
+| Logistic regression | 191 | 137 | 52 | 0.669 | 0.781 | 0.784 |
+| Isolation forest | 271 | 57 | 742 | 0.404 | 0.363 | 0.302 |
+
+<details>
+<summary>The same table with thinned readings</summary>
+
+| Model | Anomalies found (of 328) | Missed | False alarms (of 769 normal) | F1 in June | F1, average of twins | F1 on the published split |
+|---|---:|---:|---:|---:|---:|---:|
+| GRU | not run | | | | | |
+| CNN | 230 | 98 | 15 | 0.803 | 0.808 | 0.881 |
+| XGBoost, normalised | 243 | 85 | 12 | 0.834 | 0.857 | 0.907 |
+| Straight line | 308 | 20 | 288 | 0.667 | 0.751 | 0.857 |
+| Random forest | 231 | 97 | 63 | 0.743 | 0.850 | 0.920 |
+| XGBoost | 239 | 89 | 78 | 0.741 | 0.846 | 0.922 |
+| Neural network | 251 | 77 | 47 | 0.802 | 0.865 | 0.931 |
+| Logistic regression | 218 | 110 | 67 | 0.711 | 0.788 | 0.857 |
+| Isolation forest | 105 | 223 | 408 | 0.250 | 0.316 | 0.324 |
+
+</details>
+
+The straight line finds almost every anomaly, but raises far too many false alarms. The CNN and the normalised XGBoost are the opposite: few false alarms, but more missed anomalies.
+The GRU has the best balance.
+
+### Hours ahead (AUC-PR)
+
+Here the models train on the oldest 1,594 segments and are tested on the newest 529, all from 2 June. Almost nothing is lost.
+
+<details>
+<summary>Hours ahead, with original and with thinned readings</summary>
+
+Original readings:
+
+| Model | Time split | Twins, average | Twins, lowest to highest | Lost |
+|---|---:|---:|---:|---:|
+| GRU | 0.987 | no twins | | |
+| CNN | 0.983 | 0.980 | 0.963 to 0.992 | −0.003 |
+| XGBoost, normalised | 0.977 | 0.984 | 0.970 to 0.992 | 0.007 |
+| Straight line | 0.947 | 0.941 | 0.915 to 0.959 | −0.006 |
+| Random forest | 0.961 | 0.975 | 0.960 to 0.984 | 0.014 |
+| XGBoost | 0.972 | 0.974 | 0.961 to 0.985 | 0.002 |
+| Neural network | 0.973 | 0.980 | 0.968 to 0.991 | 0.007 |
+| Logistic regression | 0.952 | 0.948 | 0.928 to 0.965 | −0.004 |
+| Isolation forest | 0.282 | 0.378 | 0.328 to 0.445 | 0.096 |
+
+Thinned readings:
+
+| Model | Time split | Twins, average | Twins, lowest to highest | Lost |
+|---|---:|---:|---:|---:|
+| GRU | not run | | | |
+| CNN | 0.968 | 0.973 | 0.951 to 0.985 | 0.005 |
+| XGBoost, normalised | 0.971 | 0.977 | 0.961 to 0.989 | 0.006 |
+| Straight line | 0.910 | 0.923 | 0.883 to 0.946 | 0.013 |
+| Random forest | 0.962 | 0.973 | 0.962 to 0.990 | 0.011 |
+| XGBoost | 0.969 | 0.971 | 0.955 to 0.989 | 0.002 |
+| Neural network | 0.970 | 0.976 | 0.960 to 0.990 | 0.006 |
+| Logistic regression | 0.920 | 0.944 | 0.915 to 0.960 | 0.024 |
+| Isolation forest | 0.268 | 0.342 | 0.291 to 0.406 | 0.074 |
+
+A minus sign means that the time split was even a little better than its twins.
+
+</details>
+
+More scores for the three real splits (AUC-ROC, precision, recall, MCC) are in [`results/real_splits.csv`](results/real_splits.csv).
+
+### What this means
 
 1. **The published test looks too good.** There, the neural network on features has an F1 of 0.94. In June it falls to 0.77.
 2. **The features are the main problem, not the models.** Between February and June the signals changed in length, strength and sampling rate. The features carry those changes into the model.
@@ -460,14 +576,70 @@ A loss of 0.02 or less says little: even the straight line loses that much, alth
 
 ### Where the GRU is still wrong
 
-Months ahead it misses 34 of 328 anomalies and raises 23 false alarms among 769 normal segments (five training runs on a GPU, averaged).
+In five training runs on a GPU, the GRU misses 34 of 328 anomalies in June on average, and raises 23 false alarms among 769 normal segments.
+(The single run in the pipeline, shown in the table above, misses 44 and also raises 23.)
 15 of those false alarms come from one light sensor, CADC0894. They are mostly segments in which it received very little light:
 normalising then enlarges the noise until it looks like a real signal. That is the price of ignoring how strong a signal is.
 
 ## 7. Extra experiments
 
 These ran outside the pipeline, mostly on a GPU in Google Colab. Their software is not pinned by Nix, so they support the main result but are not part of it.
-A first run compared the GRU with an LSTM and with Chronos-3, a large model trained by Amazon; see [`colab/`](colab/README.md).
+
+### Can a large pretrained model do better? Chronos-3
+
+**What is it?** Chronos-3 is a large model made by Amazon. It was trained on many time series from other fields. Its job is *forecasting*: it sees the beginning of a curve and
+predicts how it goes on. It was not made for this satellite data and has never seen our labels.
+
+Why is this interesting? We have only 1,000 to 1,600 training segments. Perhaps a model that already knows many other curves needs no training here at all.
+We never trained Chronos-3 itself. We used it in two ways.
+
+#### Way 1: without any labels (zero-shot)
+
+The idea is the same as for the [straight line](#how-the-straight-line-works): a normal signal is easy to predict, an anomaly is a surprise.
+
+1. Show Chronos-3 the first part of a curve (at least 32 points).
+2. It predicts the next 16 points.
+3. Compare them with the real 16 points. The average distance is the error.
+4. Move along the curve and repeat, forwards and backwards.
+5. The largest error is the score.
+
+| AUC-PR | Published split | Hours ahead | June |
+|---|---:|---:|---:|
+| Guessing at random | 0.21 | 0.33 | 0.30 |
+| **Chronos-3, zero-shot** | 0.84 | 0.85 | **0.80** |
+| Straight line, tested in exactly the same way | **0.94** | **0.95** | **0.91** |
+
+- **It works without any training on our data.** 0.80 is far better than guessing (0.30), and better in June than XGBoost (0.75) or the neural network (0.72) on the 18 features, which *did* learn from our labels.
+- **But a simple straight line is better on every split.** So the large model adds nothing here. A possible reason: Chronos-3 is good at continuing complicated patterns, while a normal
+  signal here is just smooth. For "is this smooth?", a straight line is enough. This reason was not tested.
+- **A second score did not work.** We also divided the error by how unsure Chronos-3 was. This reached only 0.49 in June. The plain error was chosen as the main score before looking at the results.
+
+#### Way 2: as a feature maker (embedding)
+
+Inside, Chronos-3 turns every curve into a list of numbers, called an **embedding**. Here it has 1,024 numbers. We use these instead of our 18 features, and train a simple
+logistic regression on them with our labels:
+
+```mermaid
+flowchart LR
+  a["Curve<br>256 points"] --> b["Chronos-3<br>not trained by us"] --> c["Embedding<br>1,024 numbers"] --> d["Logistic regression<br>trained with our labels"] --> e["Probability"]
+```
+
+| AUC-PR | Published split | Hours ahead | June | 99 random twins | Lost |
+|---|---:|---:|---:|---:|---:|
+| GRU | **0.983** | **0.991** | **0.949** | **0.969** | **0.020** |
+| CNN | 0.971 | 0.983 | 0.931 | 0.956 | 0.026 |
+| **Chronos-3 embedding** + logistic regression | **0.983** | 0.981 | **0.927** | 0.966 | 0.038 |
+| LSTM | 0.976 | 0.979 | 0.886 | 0.932 | 0.046 |
+
+All four come from the same GPU run. The networks show the mean of five random seeds, so their numbers differ a little from the pipeline.
+
+- **This is the good way to use Chronos-3.** On the published split it is as good as the GRU. In June it is close to the CNN, and its F1 is 0.84.
+- **The input matters more than the model.** A logistic regression reaches 0.65 in June with the 18 features, but 0.93 with the numbers from Chronos-3.
+- **The GRU is still better in June** (0.95), although it is tiny and learned only from this dataset.
+
+**In one sentence:** Chronos-3 gives very good features for free, but for this dataset a small GRU, trained on our own data, is better and much smaller.
+
+**Limits:** Chronos-3 was not trained further on our data (*fine-tuning*). That might help and was not tested. The numbers come from one run in Google Colab, see [`colab/`](colab/README.md).
 
 ### Does a GRU need resizing?
 
@@ -518,17 +690,39 @@ Notebook and results: [`colab/`](colab/README.md).
 
 ## 8. Run it yourself
 
-### See the results in one command
+### Check the results with Docker (no training)
 
-You only need [Docker](https://docs.docker.com/get-docker/). The image holds the finished pipeline: environment, results
-and report. Nothing is trained again.
+You only need [Docker](https://docs.docker.com/get-docker/). Open a terminal (on Windows: Ubuntu) and run:
 
 ```bash
+docker pull ghcr.io/hossein-1991/opssat-time-split
 docker run --rm -v "$(pwd)/output:/output" ghcr.io/hossein-1991/opssat-time-split
 ```
 
-Then open `output/artifact/report.html`. GitHub builds this image from scratch, with Nix inside, after every
-successful check of the main branch.
+1. The first command downloads the image. It is several GB, so this takes a while. Run it again later to get the newest version.
+2. The second command copies the finished report into the folder `output`. This takes seconds.
+3. Open `output/artifact/report.html` in your browser. In Ubuntu on Windows: `explorer.exe "$(wslpath -w output/artifact/report.html)"`
+4. Compare the report with the tables in [section 6](#6-the-results). The numbers should be the same.
+
+**Does it train the models again? No.** GitHub already trained everything when it built the image. You only get the finished results.
+
+**Can I use a trained model on new data? Not at the moment.** The pipeline saves the *predictions* of the models, not the models themselves. The question here needs many splits, and
+every split trains its own models: almost 3,000 in total. So there is no single "final" model in the image.
+
+**I want to train everything again.** Then build the image yourself. This runs all tests, trains all models and writes the report. It takes about an hour or more:
+
+```bash
+git clone https://github.com/Hossein-1991/opssat-time-split
+cd opssat-time-split
+docker build -t opssat-time-split .
+docker run --rm -v "$(pwd)/output:/output" opssat-time-split
+```
+
+| | Trains the models? | Time |
+|---|---|---|
+| `docker run` with the finished image | No | Seconds, after the download |
+| `docker build` | Yes, all of them | About an hour or more |
+| Without Docker, with Nix (next part) | Yes, all of them | About 45 minutes the first time |
 
 ### Build everything from the beginning
 
@@ -551,17 +745,26 @@ downloads the environment and then takes about 45 minutes on two CPU cores.
 Running it again takes seconds, because every node is cached. Nix must be allowed to use the
 `rstats-on-nix` binary cache, otherwise it compiles T itself; `setup-wsl.sh` shows the two settings.
 
-<details>
-<summary>With Docker, building everything yourself</summary>
-
-```bash
-docker build -t opssat-time-split .
-docker run --rm -v "$(pwd)/output:/output" opssat-time-split
-```
-
-</details>
-
 ## Tests
+
+A test is a small program that checks another program: *"for this input, the answer must be this"*. If someone changes the code and breaks something, a test fails and shows it at once.
+You do not need the tests to understand the results. They are there so that you can trust them.
+
+| Test | What it checks | Example |
+|---|---|---|
+| **Python tests** (`tests/python/`) | Features, splits and models | The 18 features of a tiny signal are the same as calculated by hand |
+| **R tests** (`tests/testthat/`) | Scores and statistics | Our F1 is the same as the F1 from scikit-learn, a well-known Python library |
+| **Pipeline tests** (`tests/test-pipeline.t`) | The finished tables | No segment got lost: there are still 2,123 segments and 434 anomalies |
+
+Three examples of mistakes that they would find:
+
+- a random twin with a different number of anomalies than its time split
+- our features no longer agree with the ones that the dataset's authors published
+- logistic regression no longer reaches the F1 of 0.800 from the paper
+
+**The tests do not say whether a model is good.** They only say that the calculation is right. How good the models are is in [section 6](#6-the-results).
+
+You can run them yourself:
 
 ```bash
 nix develop --command python -B -m pytest
@@ -569,14 +772,8 @@ nix develop --command Rscript -e 'testthat::test_dir("tests/testthat", stop_on_f
 nix develop --command t test --json
 ```
 
-The expected values come from outside the code being tested:
-
-- the authors' published feature file (all 2,123 segments)
-- the paper's logistic regression result (F1 0.800)
-- calculations by hand, and scikit-learn as the reference for the R metrics
-- conservation laws, such as equal counts per channel and class in every twin
-
-GitHub Actions runs all of this on every push. [`AGENTS.md`](AGENTS.md) sets the rules for AI coding agents.
+The last one needs the finished pipeline. GitHub runs all three after every change; the green *passing* badge at the top of this page means that everything was fine.
+[`AGENTS.md`](AGENTS.md) sets the rules for AI coding agents.
 
 ## Code map
 
@@ -615,14 +812,20 @@ opssat-time-split/
 │   ├── gru_original_length.csv   #   its 44 results
 │   ├── curve_length.py           #   how many points should a curve have?
 │   └── curve_length.csv          #   its results
+├── results/                      # all scores of the pipeline as tables
+│   ├── twins_auc_pr.csv          #   AUC-PR of every model on all 99 random twins
+│   ├── twins_f1.csv              #   the same with F1
+│   ├── real_splits.csv           #   more scores for published, months ahead and hours ahead
+│   └── README.md                 #   what the columns mean
 ├── tests/
 │   ├── python/                   #   tests of features, splits, detectors and the Colab table
 │   ├── testthat/                 #   tests of the R functions
 │   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
 │   └── fixtures/                 #   reference metrics made with scikit-learn
 ├── docs/
-│   ├── make_figures.R            #   draws the four figures of this README
-│   └── images/                   #   those four figures
+│   ├── make_figures.R            #   draws four figures of this README
+│   ├── make_results.R            #   fills results/ and draws the picture of all random twins
+│   └── images/                   #   those five figures
 ├── tproject.toml                 # the R and Python packages this project needs
 ├── flake.nix, flake.lock         # exact versions of everything, for Nix
 ├── Dockerfile, .dockerignore     # recipe for the Docker image
