@@ -22,7 +22,7 @@ Anything that weakens that comparison breaks the project, even if tests pass.
 - NEVER use `published_train` for anything except the published split.
 - `segment` ids are not in time order. NEVER sort by id when time is meant; use `start_s`.
 - January telemetry is sampled every 5 s, most June telemetry every 1 s. NEVER compare
-  the two campaigns without saying which variant (`as_sampled` or `harmonised`) is used.
+  the two campaigns without saying so.
 
 ## 4. Leakage rules (specific to this project)
 

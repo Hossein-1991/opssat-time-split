@@ -1,52 +1,28 @@
-"split","readings","model","test_segments","anomalies","found","missed","false_alarms","auc_pr","auc_roc","f1","precision","recall","mcc"
-"published","original","GRU",529,113,108,5,7,0.984,0.994,0.947,0.939,0.956,0.933
-"published","original","CNN",529,113,99,14,6,0.967,0.98,0.908,0.943,0.876,0.885
-"published","original","XGBoost, normalised",529,113,103,10,3,0.985,0.995,0.941,0.972,0.912,0.926
-"published","original","Straight line",529,113,103,10,16,0.941,0.975,0.888,0.866,0.912,0.857
-"published","original","Random forest",529,113,99,14,3,0.966,0.987,0.921,0.971,0.876,0.903
-"published","original","XGBoost",529,113,101,12,6,0.959,0.976,0.918,0.944,0.894,0.897
-"published","original","Neural network",529,113,103,10,4,0.977,0.992,0.936,0.963,0.912,0.92
-"published","original","Logistic regression",529,113,80,33,11,0.923,0.966,0.784,0.879,0.708,0.74
-"published","original","Isolation forest",529,113,34,79,78,0.356,0.634,0.302,0.304,0.301,0.114
-"published","thinned","CNN",529,113,96,17,9,0.931,0.978,0.881,0.914,0.85,0.851
-"published","thinned","XGBoost, normalised",529,113,98,15,5,0.97,0.988,0.907,0.951,0.867,0.885
-"published","thinned","Straight line",529,113,96,17,15,0.887,0.955,0.857,0.865,0.85,0.819
-"published","thinned","Random forest",529,113,98,15,2,0.963,0.984,0.92,0.98,0.867,0.903
-"published","thinned","XGBoost",529,113,101,12,5,0.97,0.985,0.922,0.953,0.894,0.903
-"published","thinned","Neural network",529,113,101,12,3,0.973,0.99,0.931,0.971,0.894,0.914
-"published","thinned","Logistic regression",529,113,93,20,11,0.916,0.967,0.857,0.894,0.823,0.821
-"published","thinned","Isolation forest",529,113,35,78,68,0.301,0.556,0.324,0.34,0.31,0.151
-"months ahead","original","GRU",1097,328,284,44,23,0.956,0.976,0.894,0.925,0.866,0.853
-"months ahead","original","CNN",1097,328,243,85,11,0.938,0.969,0.835,0.957,0.741,0.789
-"months ahead","original","XGBoost, normalised",1097,328,217,111,8,0.933,0.96,0.785,0.964,0.662,0.738
-"months ahead","original","Straight line",1097,328,320,8,343,0.909,0.95,0.646,0.483,0.976,0.496
-"months ahead","original","Random forest",1097,328,258,70,147,0.845,0.885,0.704,0.637,0.787,0.565
-"months ahead","original","XGBoost",1097,328,248,80,143,0.745,0.826,0.69,0.634,0.756,0.545
-"months ahead","original","Neural network",1097,328,234,94,49,0.721,0.875,0.766,0.827,0.713,0.68
-"months ahead","original","Logistic regression",1097,328,191,137,52,0.646,0.828,0.669,0.786,0.582,0.567
-"months ahead","original","Isolation forest",1097,328,271,57,742,0.26,0.388,0.404,0.268,0.826,-0.239
-"months ahead","thinned","CNN",1097,328,230,98,15,0.909,0.957,0.803,0.939,0.701,0.749
-"months ahead","thinned","XGBoost, normalised",1097,328,243,85,12,0.93,0.958,0.834,0.953,0.741,0.786
-"months ahead","thinned","Straight line",1097,328,308,20,288,0.863,0.928,0.667,0.517,0.939,0.519
-"months ahead","thinned","Random forest",1097,328,231,97,63,0.839,0.885,0.743,0.786,0.704,0.643
-"months ahead","thinned","XGBoost",1097,328,239,89,78,0.829,0.869,0.741,0.754,0.729,0.634
-"months ahead","thinned","Neural network",1097,328,251,77,47,0.821,0.915,0.802,0.842,0.765,0.725
-"months ahead","thinned","Logistic regression",1097,328,218,110,67,0.73,0.859,0.711,0.765,0.665,0.603
-"months ahead","thinned","Isolation forest",1097,328,105,223,408,0.246,0.429,0.25,0.205,0.32,-0.193
-"hours ahead","original","GRU",529,175,161,14,2,0.987,0.989,0.953,0.988,0.92,0.932
-"hours ahead","original","CNN",529,175,149,26,3,0.983,0.987,0.911,0.98,0.851,0.876
-"hours ahead","original","XGBoost, normalised",529,175,152,23,3,0.977,0.983,0.921,0.981,0.869,0.889
-"hours ahead","original","Straight line",529,175,162,13,49,0.947,0.964,0.839,0.768,0.926,0.756
-"hours ahead","original","Random forest",529,175,143,32,2,0.961,0.969,0.894,0.986,0.817,0.856
-"hours ahead","original","XGBoost",529,175,153,22,3,0.972,0.976,0.924,0.981,0.874,0.893
-"hours ahead","original","Neural network",529,175,151,24,4,0.973,0.975,0.915,0.974,0.863,0.88
-"hours ahead","original","Logistic regression",529,175,139,36,9,0.952,0.967,0.861,0.939,0.794,0.806
-"hours ahead","original","Isolation forest",529,175,44,131,158,0.282,0.388,0.233,0.218,0.251,-0.189
-"hours ahead","thinned","CNN",529,175,140,35,1,0.968,0.976,0.886,0.993,0.8,0.848
-"hours ahead","thinned","XGBoost, normalised",529,175,148,27,2,0.971,0.977,0.911,0.987,0.846,0.877
-"hours ahead","thinned","Straight line",529,175,152,23,52,0.91,0.934,0.802,0.745,0.869,0.698
-"hours ahead","thinned","Random forest",529,175,144,31,0,0.962,0.967,0.903,1,0.823,0.87
-"hours ahead","thinned","XGBoost",529,175,150,25,0,0.969,0.974,0.923,1,0.857,0.895
-"hours ahead","thinned","Neural network",529,175,145,30,2,0.97,0.977,0.901,0.986,0.829,0.864
-"hours ahead","thinned","Logistic regression",529,175,132,43,8,0.92,0.951,0.838,0.943,0.754,0.78
-"hours ahead","thinned","Isolation forest",529,175,33,142,146,0.268,0.405,0.186,0.184,0.189,-0.223
+"split","model","test_segments","anomalies","found","missed","false_alarms","auc_pr","auc_roc","f1","precision","recall","mcc"
+"published","GRU",529,113,108,5,7,0.984,0.994,0.947,0.939,0.956,0.933
+"published","CNN",529,113,99,14,6,0.967,0.98,0.908,0.943,0.876,0.885
+"published","XGBoost, normalised",529,113,103,10,3,0.985,0.995,0.941,0.972,0.912,0.926
+"published","Straight line",529,113,103,10,16,0.941,0.975,0.888,0.866,0.912,0.857
+"published","Random forest",529,113,99,14,3,0.966,0.987,0.921,0.971,0.876,0.903
+"published","XGBoost",529,113,101,12,6,0.959,0.976,0.918,0.944,0.894,0.897
+"published","Neural network",529,113,103,10,4,0.977,0.992,0.936,0.963,0.912,0.92
+"published","Logistic regression",529,113,80,33,11,0.923,0.966,0.784,0.879,0.708,0.74
+"published","Isolation forest",529,113,34,79,78,0.356,0.634,0.302,0.304,0.301,0.114
+"months ahead","GRU",1097,328,284,44,23,0.956,0.976,0.894,0.925,0.866,0.853
+"months ahead","CNN",1097,328,243,85,11,0.938,0.969,0.835,0.957,0.741,0.789
+"months ahead","XGBoost, normalised",1097,328,217,111,8,0.933,0.96,0.785,0.964,0.662,0.738
+"months ahead","Straight line",1097,328,320,8,343,0.909,0.95,0.646,0.483,0.976,0.496
+"months ahead","Random forest",1097,328,258,70,147,0.845,0.885,0.704,0.637,0.787,0.565
+"months ahead","XGBoost",1097,328,248,80,143,0.745,0.826,0.69,0.634,0.756,0.545
+"months ahead","Neural network",1097,328,234,94,49,0.721,0.875,0.766,0.827,0.713,0.68
+"months ahead","Logistic regression",1097,328,191,137,52,0.646,0.828,0.669,0.786,0.582,0.567
+"months ahead","Isolation forest",1097,328,271,57,742,0.26,0.388,0.404,0.268,0.826,-0.239
+"hours ahead","GRU",529,175,161,14,2,0.987,0.989,0.953,0.988,0.92,0.932
+"hours ahead","CNN",529,175,149,26,3,0.983,0.987,0.911,0.98,0.851,0.876
+"hours ahead","XGBoost, normalised",529,175,152,23,3,0.977,0.983,0.921,0.981,0.869,0.889
+"hours ahead","Straight line",529,175,162,13,49,0.947,0.964,0.839,0.768,0.926,0.756
+"hours ahead","Random forest",529,175,143,32,2,0.961,0.969,0.894,0.986,0.817,0.856
+"hours ahead","XGBoost",529,175,153,22,3,0.972,0.976,0.924,0.981,0.874,0.893
+"hours ahead","Neural network",529,175,151,24,4,0.973,0.975,0.915,0.974,0.863,0.88
+"hours ahead","Logistic regression",529,175,139,36,9,0.952,0.967,0.861,0.939,0.794,0.806
+"hours ahead","Isolation forest",529,175,44,131,158,0.282,0.388,0.233,0.218,0.251,-0.189

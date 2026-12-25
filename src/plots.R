@@ -11,10 +11,6 @@ design_labels <- function() {
   c(published = "Published split", chronological = "Hours ahead", months_ahead = "Months ahead")
 }
 
-variant_labels <- function() {
-  c(as_sampled = "As sampled", harmonised = "Thinned to 5 s")
-}
-
 report_theme <- function() {
   ggplot2::theme_minimal(base_size = 12) +
     ggplot2::theme(
@@ -60,8 +56,7 @@ plot_comparison <- function(comparison, metric, axis_title) {
   data <- comparison[comparison$metric == metric & comparison$scope == "all", ] |>
     dplyr::mutate(
       detector = factor(detector_labels()[detector], levels = rev(detector_labels())),
-      design = factor(design_labels()[design], levels = design_labels()),
-      variant = factor(variant_labels()[variant], levels = variant_labels())
+      design = factor(design_labels()[design], levels = design_labels())
     )
   colours <- c("Matched random controls (mean, 95% range)" = "#257de0", "Trained on the past only" = "#f47230")
   ggplot2::ggplot(data, ggplot2::aes(y = detector)) +
@@ -70,7 +65,7 @@ plot_comparison <- function(comparison, metric, axis_title) {
     ) +
     ggplot2::geom_point(ggplot2::aes(x = control_mean, colour = names(colours)[1], shape = names(colours)[1]), size = 2) +
     ggplot2::geom_point(ggplot2::aes(x = time_value, colour = names(colours)[2], shape = names(colours)[2]), size = 3) +
-    ggplot2::facet_grid(variant ~ design) +
+    ggplot2::facet_wrap(~design) +
     ggplot2::scale_colour_manual(name = NULL, values = colours, breaks = names(colours)) +
     ggplot2::scale_shape_manual(name = NULL, values = stats::setNames(c(16, 18), names(colours)), breaks = names(colours)) +
     ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25), labels = c("0", "0.25", "0.5", "0.75", "1")) +
@@ -78,22 +73,16 @@ plot_comparison <- function(comparison, metric, axis_title) {
     report_theme()
 }
 
-# How far does each feature move between campaigns, before and after thinning?
+# How far does each feature move between campaigns?
 plot_drift <- function(drift) {
   data <- drift |>
-    dplyr::group_by(feature, variant) |>
+    dplyr::group_by(feature) |>
     dplyr::summarise(ks = median(ks), .groups = "drop") |>
-    tidyr::pivot_wider(names_from = variant, values_from = ks) |>
-    dplyr::arrange(as_sampled, harmonised)
+    dplyr::arrange(ks)
   data$feature <- factor(data$feature, levels = data$feature)
-  colours <- c("As sampled" = "#f47230", "Thinned to 5 s" = "#257de0")
-  ggplot2::ggplot(data, ggplot2::aes(y = feature)) +
-    ggplot2::geom_segment(ggplot2::aes(x = harmonised, xend = as_sampled, yend = feature),
-                          colour = "#cfcfcf", linewidth = 0.8) +
-    ggplot2::geom_point(ggplot2::aes(x = as_sampled, colour = "As sampled", shape = "As sampled"), size = 3.2) +
-    ggplot2::geom_point(ggplot2::aes(x = harmonised, colour = "Thinned to 5 s", shape = "Thinned to 5 s"), size = 2.6) +
-    ggplot2::scale_colour_manual(name = NULL, values = colours, breaks = names(colours)) +
-    ggplot2::scale_shape_manual(name = NULL, values = c("As sampled" = 18, "Thinned to 5 s" = 16), breaks = names(colours)) +
+  ggplot2::ggplot(data, ggplot2::aes(ks, feature)) +
+    ggplot2::geom_segment(ggplot2::aes(x = 0, xend = ks, yend = feature), colour = "#cfcfcf", linewidth = 0.8) +
+    ggplot2::geom_point(colour = "#f47230", shape = 18, size = 3.2) +
     ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25), labels = c("0", "0.25", "0.5", "0.75", "1")) +
     ggplot2::labs(x = "Drift from January/February to June (KS distance, median over channels)", y = NULL) +
     report_theme()

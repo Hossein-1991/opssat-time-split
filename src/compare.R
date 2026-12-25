@@ -12,7 +12,7 @@ compare_with_controls <- function(scores, metrics = c("f1", "auc_pr", "auc_roc")
   long <- scores[scores$design != "published", ] |>
     tidyr::pivot_longer(dplyr::all_of(metrics), names_to = "metric", values_to = "value")
   long |>
-    dplyr::group_by(design, variant, scope, metric, detector) |>
+    dplyr::group_by(design, scope, metric, detector) |>
     dplyr::filter(any(kind == "control")) |>
     dplyr::summarise(
       n_controls = sum(kind == "control"),
@@ -33,15 +33,15 @@ permutation_p <- function(observed, permuted) {
   (1 + sum(permuted <= observed)) / (1 + length(permuted))
 }
 
-# One test per design x variant x metric, on the mean over the supervised
+# One test per design x metric, on the mean over the supervised
 # detectors. A single test avoids a multiple-comparison correction across them.
 test_time_effect <- function(scores, metrics = c("f1", "auc_pr", "auc_roc")) {
   scores[scores$design != "published" & scores$scope == "all" &
            scores$detector %in% supervised_detectors(), ] |>
     tidyr::pivot_longer(dplyr::all_of(metrics), names_to = "metric", values_to = "value") |>
-    dplyr::group_by(design, variant, metric, kind, rep) |>
+    dplyr::group_by(design, metric, kind, rep) |>
     dplyr::summarise(value = mean(value), .groups = "drop") |>
-    dplyr::group_by(design, variant, metric) |>
+    dplyr::group_by(design, metric) |>
     dplyr::summarise(
       time_value = value[kind == "time"],
       control_mean = mean(value[kind == "control"]),
@@ -57,7 +57,7 @@ test_time_effect <- function(scores, metrics = c("f1", "auc_pr", "auc_roc")) {
 bootstrap_f1 <- function(labelled, block_minutes, n_boot, seed) {
   counts <- labelled[labelled$kind != "control", ] |>
     dplyr::mutate(block = floor(start_s / (60 * block_minutes))) |>
-    dplyr::group_by(design, variant, detector, block) |>
+    dplyr::group_by(design, detector, block) |>
     dplyr::summarise(
       tp = sum(anomaly == 1 & flag == 1),
       wrong = sum(anomaly != flag),
@@ -79,7 +79,7 @@ bootstrap_f1 <- function(labelled, block_minutes, n_boot, seed) {
     )
   }
   counts |>
-    dplyr::group_by(design, variant, detector) |>
+    dplyr::group_by(design, detector) |>
     dplyr::group_modify(one_group) |>
     dplyr::ungroup()
 }

@@ -22,5 +22,5 @@ inside the published training set. All three networks picked 0.01 and 40, the ed
 might still help a little. Time splits show the mean of five random seeds.
 
 In the second run, each version of the input was tuned separately, with learning rates 0.003, 0.01 and 0.03 and with 40 or 80 epochs. All four picked
-0.01 and 80. The first three were tuned in a session that stopped with an error, so only their best setting is in the file. On long
+0.01 and 80. (The project uses three of the four versions; the fourth, `original_5s`, was dropped later to keep the project simple.) The first three were tuned in a session that stopped with an error, so only their best setting is in the file. On long
 inputs, some training steps had infinite gradients and were left out (1,953 in total). One training run without normalisation failed (AUC-PR 0.64).

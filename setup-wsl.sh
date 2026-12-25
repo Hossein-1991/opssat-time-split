@@ -58,7 +58,7 @@ say "Unit tests"
 in_env python -B -m pytest -q
 in_env Rscript -e 'testthat::test_dir("tests/testthat", stop_on_failure = TRUE)'
 
-say "Building the pipeline (30 to 60 minutes the first time)"
+say "Building the pipeline (20 to 40 minutes the first time)"
 in_env t run --failfast src/pipeline.t
 
 say "Pipeline tests"

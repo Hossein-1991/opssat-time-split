@@ -7,10 +7,9 @@ GRU also reads segments at their original length. Only the input changes:
 
   resized          256 points, normalised (as in the pipeline)
   original         every reading, normalised
-  original_5s      one reading per 5 seconds, normalised
   original_values  every reading, not normalised per segment
 
-Network, training settings and seeds are the same for all four. The settings
+Network, training settings and seeds are the same for all three. The settings
 were chosen for `resized`, which may favour it a little.
 """
 
@@ -26,13 +25,11 @@ from sklearn.metrics import average_precision_score, f1_score
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from features import (  # noqa: E402
-    build_curves, build_features, curve_names, harmonise_sampling,
-)
+from features import build_curves, build_features, curve_names  # noqa: E402
 from splits import chronological_split, months_ahead_split, published_split  # noqa: E402
 
 SEEDS = {"months_ahead": 5, "chronological": 3, "published": 3}
-INPUTS = ("resized", "original", "original_5s", "original_values")
+INPUTS = ("resized", "original", "original_values")
 
 
 class VariableLengthGRU(torch.nn.Module):
@@ -101,8 +98,6 @@ def make_inputs(name, telemetry, channel, truth, train):
         return list(build_curves(telemetry, 256)[list(curve_names(256))].to_numpy())
     if name == "original":
         return [normalise(values) for values in series_of(telemetry)]
-    if name == "original_5s":
-        return [normalise(values) for values in series_of(harmonise_sampling(telemetry, 5))]
     # Channels have very different units, so scale per channel, on normal training data only.
     series = series_of(telemetry)
     scaled = [None] * len(series)

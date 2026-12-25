@@ -47,7 +47,7 @@ ks_distance <- function(a, b) {
 
 # Drift of each feature between campaigns, among *normal* segments only and
 # within channel, so neither anomalies nor the channel mix can cause it.
-summarise_drift <- function(features, variant, feature_names, cutoff, min_n = 15) {
+summarise_drift <- function(features, feature_names, cutoff, min_n = 15) {
   cutoff_s <- as.numeric(as.POSIXct(cutoff, tz = "UTC"))
   normal <- features[features$anomaly == 0, ]
   early <- normal$start_s < cutoff_s
@@ -60,6 +60,5 @@ summarise_drift <- function(features, variant, feature_names, cutoff, min_n = 15
     here <- normal$channel == ch
     ks_distance(normal[[feature]][here & early], normal[[feature]][here & !early])
   }, grid$feature, grid$channel)
-  grid$variant <- variant
   grid
 }

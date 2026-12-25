@@ -52,12 +52,12 @@ label_predictions <- function(predictions, features, splits) {
   labelled
 }
 
-# All metrics per detector x variant x split. Scope "all" uses the whole test
+# All metrics per detector x split. Scope "all" uses the whole test
 # set; scope "future" only the test segments from the design's future window.
 score_predictions <- function(labelled) {
   scored <- function(rows, scope) {
     rows |>
-      dplyr::group_by(detector, variant, design, kind, rep, split) |>
+      dplyr::group_by(detector, design, kind, rep, split) |>
       dplyr::summarise(
         scope = scope,
         n = dplyr::n(),

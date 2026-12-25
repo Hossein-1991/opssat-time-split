@@ -54,7 +54,7 @@ def test_kept_models_answer_like_the_detectors_of_the_pipeline(features):
 ])
 def test_stored_file_reaches_the_published_results(features, saved, name, label):
     results = pd.read_csv(ROOT / "results/real_splits.csv")
-    row = results[(results["split"] == "published") & (results["readings"] == "original") & (results["model"] == label)]
+    row = results[(results["split"] == "published") & (results["model"] == label)]
     test = features[features["published_train"] == 0]
     answers = predict_saved(saved, test)
     flag = answers.loc[answers["detector"] == name, "flag"]

@@ -9,7 +9,7 @@ import pytest
 from features import (
     build_curves, build_features, build_normalised_features,
     count_peaks, curve_names, epoch_seconds, feature_names,
-    harmonise_sampling, moving_average, resample_curve, segment_features,
+    moving_average, resample_curve, segment_features,
 )
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -107,22 +107,6 @@ def test_shifting_the_signal_only_moves_the_mean():
         assert after[name] == pytest.approx(before[name], rel=1e-9), name
 
 
-def test_harmonise_keeps_every_fifth_sample_and_is_idempotent():
-    fast = toy_segments(sampling=1, n=23)
-    once = harmonise_sampling(fast, 5)
-    assert once["value"].tolist() == [0, 5, 10, 15, 20]
-    pd.testing.assert_frame_equal(harmonise_sampling(once, 5), once)
-
-
-def test_harmonise_leaves_slow_segments_and_its_input_alone(telemetry):
-    before = telemetry.copy()
-    result = harmonise_sampling(telemetry, 5)
-    pd.testing.assert_frame_equal(telemetry, before)
-    slow = telemetry[telemetry["sampling"] == 5]
-    assert (result["segment"].isin(slow["segment"])).sum() == len(slow)
-    assert set(result["segment"]) == set(telemetry["segment"])
-
-
 # --- Raw curves --------------------------------------------------------------------
 
 def test_resampled_curve_by_hand():
@@ -175,8 +159,6 @@ def test_errors():
         segment_features(np.zeros(3), np.arange(3.0), 1)
     with pytest.raises(ValueError, match="same length"):
         segment_features(np.zeros(5), np.arange(4.0), 1)
-    with pytest.raises(ValueError, match="finer"):
-        harmonise_sampling(toy_segments(sampling=5, n=6), 1)
     with pytest.raises(ValueError, match="not constant"):
         build_features(toy_segments(1, 6).assign(anomaly=[0, 0, 0, 1, 1, 1]))
     with pytest.raises(ValueError, match="not increasing"):

@@ -110,7 +110,7 @@ def test_test_labels_cannot_reach_the_model():
     corrupted = features.assign(
         anomaly=np.where(features["segment"] >= 40, 1 - features["anomaly"], features["anomaly"])
     )
-    args = (splits, "random_forest", "as_sampled", ("a", "b"), 1)
+    args = (splits, "random_forest", ("a", "b"), 1)
     pd.testing.assert_frame_equal(
         predict_splits(features, *args), predict_splits(corrupted, *args)
     )

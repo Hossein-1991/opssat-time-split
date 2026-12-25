@@ -5,7 +5,7 @@ toy_scores <- function(time_value, control_values) {
   grid <- expand.grid(rep = 0:length(control_values), detector = supervised_detectors(),
                       stringsAsFactors = FALSE)
   values <- c(time_value, control_values)[grid$rep + 1]
-  data.frame(grid, design = "months_ahead", variant = "as_sampled", scope = "all",
+  data.frame(grid, design = "months_ahead", scope = "all",
              kind = ifelse(grid$rep == 0, "time", "control"),
              f1 = values, auc_pr = values, auc_roc = values)
 }
@@ -38,7 +38,7 @@ test_that("the test for a time effect uses all controls", {
 })
 
 toy_labelled <- function(flag) {
-  data.frame(kind = "time", design = "d", variant = "v", detector = "x",
+  data.frame(kind = "time", design = "d", detector = "x",
              start_s = seq(0, by = 600, length.out = 12),
              anomaly = rep(c(0, 1), 6), flag = flag)
 }

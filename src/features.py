@@ -165,19 +165,3 @@ def build_normalised_features(curves, n_points):
     values = curves[list(curve_names(n_points))].to_numpy()
     features = pd.DataFrame([segment_features(curve, clock, 1) for curve in values])
     return pd.concat([curves[["segment", "anomaly"]], features.fillna(0.0)], axis=1)
-
-
-def harmonise_sampling(segments, step):
-    """Thin every segment to one sample per `step` seconds.
-
-    January telemetry was sampled every 5 s, most June telemetry every 1 s.
-    Keeping the first sample of each `step`-second bin puts both campaigns on
-    the same footing. Segments already sampled at `step` are left untouched.
-    """
-    if (segments["sampling"] > step).any():
-        raise ValueError("cannot thin a segment to a finer step than it was sampled at")
-    seconds = pd.Series(epoch_seconds(segments["timestamp"]), index=segments.index)
-    elapsed = seconds - seconds.groupby(segments["segment"]).transform("min")
-    bins = pd.DataFrame({"segment": segments["segment"], "bin": elapsed // step})
-    keep = (segments["sampling"] == step) | ~bins.duplicated()
-    return segments[keep].assign(sampling=step).reset_index(drop=True)

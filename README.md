@@ -85,7 +85,7 @@ Look at the last column of the table above.
 So one minute of signal gives about 12 readings in winter, but about 60 in June. The signal is not longer, it was only read more often.
 You can see this in the column `sampling` of `segments.csv`: it is 5 or 1.
 
-This matters twice in section 3: it is one reason for [resizing](#how-a-signal-becomes-a-curve), and it needs [an extra check](#an-extra-check-was-june-only-read-more-often).
+This is one reason for [resizing](#how-a-signal-becomes-a-curve) in section 3. It also changes some of the 18 features, such as `len`, even if the signal itself is the same.
 
 ## 2. Training and test
 
@@ -252,60 +252,7 @@ Yes. A GRU can read a list of any length, so for the GRU resizing is a choice. T
 | **Original length** | 8 readings | 1,040 readings | 0.90 | 0.07 |
 
 Both are normalised. The resized version is better in June, so the pipeline uses that one. This test ran on a GPU in Google Colab, outside the pipeline.
-[Section 7](#does-a-gru-need-resizing) has the full table with two more versions.
-
-### An extra check: was June only read more often?
-
-**The problem.** As [section 1](#important-in-june-most-sensors-were-read-more-often) says, sensors were read every 5 seconds in winter, but most of them every second in June.
-So if a model gets worse in June, there are two possible reasons:
-
-- the signals of the satellite really changed, or
-- the signals are the same, but they were **read more often**, and that confuses the model.
-
-**The check.** We make June look as if it had been read like January: for sensors that were read every second, we keep one reading and throw away the next four.
-This is called **thinning**. Then we train and test the models again and compare.
-
-| | Readings of a 10-second signal | Segment 104 |
-|---|---|---:|
-| **Original** | `2, 2.4, 2.8, 3.2, 3.6, 4, 4.8, 5.6, 6.4, 7.2, 8` | 175 readings |
-| **Thinned** | `2, 4, 8` | 35 readings |
-
-Segments that were already read every 5 seconds do not change.
-
-**Thinning is not resizing.** There is one dataset. Thinning is an optional step *before* everything else. Features and curves are then made in exactly the same way,
-and a curve always has 256 points:
-
-```mermaid
-flowchart LR
-  raw["segments.csv<br>all readings"] --> a["Original<br>104: 175 readings"]
-  raw -->|"thinning"| b["Thinned<br>104: 35 readings"]
-  a --> a1["18 features"]
-  a -->|"resizing"| a2["Curve: 256 points"]
-  b --> b1["18 features"]
-  b -->|"resizing"| b2["Curve: 256 points"]
-```
-
-| | Thinning | Resizing |
-|---|---|---|
-| **Question** | Was June worse only because it was read more often? | How do we give the CNN and the GRU a list of fixed length? |
-| **What it does** | Throws readings away | Makes 256 evenly spaced points |
-| **Used for** | One extra check | Every curve, always |
-
-**Which models?** All models except the GRU were run twice, with original and with thinned readings: also the CNN and the straight line, which use curves.
-[Section 6](#june-with-the-thinned-readings-auc-pr) shows them one by one.
-
-**The answer.** The table shows only the average AUC-PR of four models: logistic regression, random forest, XGBoost and the neural network. They learn from the 18 published features, and
-those features depend the most on how often a sensor is read:
-
-| | June | Random twins | Lost |
-|---|---:|---:|---:|
-| Original readings | 0.74 | 0.94 | 0.20 |
-| Thinned readings | 0.80 | 0.94 | 0.13 |
-
-With thinned readings the models lose less, but they still lose a lot. So reading more often is **one part** of the reason, not all of it.
-
-**You can forget thinning for the rest of this page:** all other results use the original readings, unless they say otherwise. The GRU was only run with those, because it is slow.
-In the code, the original readings are called `as_sampled` and the thinned ones `harmonised`.
+[Section 7](#does-a-gru-need-resizing) has the full table with one more version.
 
 ## 4. The models
 
@@ -440,7 +387,7 @@ Two scores are used. Both go from 0 to 1, and higher is better.
 
 ### All random twins in one picture
 
-![AUC-PR of every model with original and thinned readings. The random twins form a tight group for every model. The June result lies far below that group for the models that use the 18 published features, and close to it for the GRU, the CNN, the normalised XGBoost and the straight line](docs/images/twins.png)
+![AUC-PR of every model. The random twins form a tight group for every model. The June result lies far below that group for the models that use the 18 published features, and close to it for the GRU, the CNN, the normalised XGBoost and the straight line](docs/images/twins.png)
 
 Each blue dot is **one** random twin, so each model has 99 blue dots (the GRU has 10). The orange diamond is the result in June.
 If the diamond lies inside the blue group, time makes no visible difference. If it lies far to the left, the model got worse because of time.
@@ -448,7 +395,7 @@ If the diamond lies inside the blue group, time makes no visible difference. If 
 **All 99 numbers for every model** are in [`results/twins_auc_pr.csv`](results/twins_auc_pr.csv) and [`results/twins_f1.csv`](results/twins_f1.csv).
 GitHub shows them as a table with one column per twin: `twin_01` to `twin_99`. The tables below show their average, lowest and highest value.
 
-### June, with the original readings (AUC-PR)
+### June (AUC-PR)
 
 | Model | June | Twins, average | Twins, lowest to highest | Lost |
 |---|---:|---:|---:|---:|
@@ -466,31 +413,7 @@ How to read one row: XGBoost scores 0.745 in June. Its 99 twins score between 0.
 
 A loss of 0.02 or less says little: even the straight line loses that much, although it learns nothing. The June segments are simply a little harder for it.
 
-### June, with the thinned readings (AUC-PR)
-
-Thinned means one reading per 5 seconds, as explained [above](#an-extra-check-was-june-only-read-more-often). Every model was trained and tested again with these, except the GRU.
-
-| Model | June | Twins, average | Twins, lowest to highest | Lost |
-|---|---:|---:|---:|---:|
-| GRU | not run | | | |
-| CNN | 0.909 | 0.945 | 0.926 to 0.962 | 0.036 |
-| XGBoost, normalised | 0.930 | 0.959 | 0.941 to 0.971 | 0.029 |
-| Straight line | 0.863 | 0.902 | 0.882 to 0.925 | 0.039 |
-| Random forest | 0.839 | 0.951 | 0.934 to 0.968 | 0.112 |
-| XGBoost | 0.829 | 0.937 | 0.909 to 0.957 | 0.108 |
-| Neural network | 0.821 | 0.958 | 0.940 to 0.971 | 0.137 |
-| Logistic regression | 0.730 | 0.912 | 0.892 to 0.925 | 0.182 |
-| Isolation forest | 0.246 | 0.299 | 0.273 to 0.324 | 0.053 |
-
-Compared with the original readings:
-
-- **Three models on the 18 features get better in June:** XGBoost (0.745 to 0.829), the neural network (0.721 to 0.821) and logistic regression (0.646 to 0.730). They still lose 0.11 to 0.18.
-- **The random forest does not improve** (0.845 and 0.839).
-- **The models on curves do not need thinning.** The CNN and the straight line even get worse, probably because thinning throws details away.
-
 ### The alarms in June (F1)
-
-With the original readings:
 
 | Model | Anomalies found (of 328) | Missed | False alarms (of 769 normal) | F1 in June | F1, average of twins | F1 on the published split |
 |---|---:|---:|---:|---:|---:|---:|
@@ -504,34 +427,12 @@ With the original readings:
 | Logistic regression | 191 | 137 | 52 | 0.669 | 0.781 | 0.784 |
 | Isolation forest | 271 | 57 | 742 | 0.404 | 0.363 | 0.302 |
 
-<details>
-<summary>The same table with thinned readings</summary>
-
-| Model | Anomalies found (of 328) | Missed | False alarms (of 769 normal) | F1 in June | F1, average of twins | F1 on the published split |
-|---|---:|---:|---:|---:|---:|---:|
-| GRU | not run | | | | | |
-| CNN | 230 | 98 | 15 | 0.803 | 0.808 | 0.881 |
-| XGBoost, normalised | 243 | 85 | 12 | 0.834 | 0.857 | 0.907 |
-| Straight line | 308 | 20 | 288 | 0.667 | 0.751 | 0.857 |
-| Random forest | 231 | 97 | 63 | 0.743 | 0.850 | 0.920 |
-| XGBoost | 239 | 89 | 78 | 0.741 | 0.846 | 0.922 |
-| Neural network | 251 | 77 | 47 | 0.802 | 0.865 | 0.931 |
-| Logistic regression | 218 | 110 | 67 | 0.711 | 0.788 | 0.857 |
-| Isolation forest | 105 | 223 | 408 | 0.250 | 0.316 | 0.324 |
-
-</details>
-
 The straight line finds almost every anomaly, but raises far too many false alarms. The CNN and the normalised XGBoost are the opposite: few false alarms, but more missed anomalies.
 The GRU has the best balance.
 
 ### Hours ahead (AUC-PR)
 
-Here the models train on the oldest 1,594 segments and are tested on the newest 529, all from 2 June. Almost nothing is lost.
-
-<details>
-<summary>Hours ahead, with original and with thinned readings</summary>
-
-Original readings:
+Here the models train on the oldest 1,594 segments and are tested on the newest 529, all from 2 June. Almost nothing is lost, except by the isolation forest, which is weak everywhere.
 
 | Model | Time split | Twins, average | Twins, lowest to highest | Lost |
 |---|---:|---:|---:|---:|
@@ -545,23 +446,7 @@ Original readings:
 | Logistic regression | 0.952 | 0.948 | 0.928 to 0.965 | −0.004 |
 | Isolation forest | 0.282 | 0.378 | 0.328 to 0.445 | 0.096 |
 
-Thinned readings:
-
-| Model | Time split | Twins, average | Twins, lowest to highest | Lost |
-|---|---:|---:|---:|---:|
-| GRU | not run | | | |
-| CNN | 0.968 | 0.973 | 0.951 to 0.985 | 0.005 |
-| XGBoost, normalised | 0.971 | 0.977 | 0.961 to 0.989 | 0.006 |
-| Straight line | 0.910 | 0.923 | 0.883 to 0.946 | 0.013 |
-| Random forest | 0.962 | 0.973 | 0.962 to 0.990 | 0.011 |
-| XGBoost | 0.969 | 0.971 | 0.955 to 0.989 | 0.002 |
-| Neural network | 0.970 | 0.976 | 0.960 to 0.990 | 0.006 |
-| Logistic regression | 0.920 | 0.944 | 0.915 to 0.960 | 0.024 |
-| Isolation forest | 0.268 | 0.342 | 0.291 to 0.406 | 0.074 |
-
 A minus sign means that the time split was even a little better than its twins.
-
-</details>
 
 More scores for the three real splits (AUC-ROC, precision, recall, MCC) are in [`results/real_splits.csv`](results/real_splits.csv).
 
@@ -643,24 +528,22 @@ All four come from the same GPU run. The networks show the mean of five random s
 
 ### Does a GRU need resizing?
 
-A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on four versions of
+A GRU can read lists of any length, so resizing is a choice. To test it, the same GRU was trained on three versions of
 the input. Each version got its own best learning rate and number of epochs, so the comparison is fair.
 
 | What the GRU reads | Published split | Hours ahead | Months ahead | Random twins | Gap |
 |---|---:|---:|---:|---:|---:|
 | **256 points, normalised** (used in this project) | 0.98 | **0.99** | **0.96** | 0.97 | **0.01** |
 | Original length, normalised | 0.98 | 0.98 | 0.90 | 0.96 | 0.07 |
-| Original length, one reading per 5 seconds, normalised | 0.97 | 0.97 | 0.91 | 0.96 | 0.05 |
 | Original length, **not** normalised per segment | 0.98* | 0.98 | **0.87** | 0.96 | **0.09** |
 
 AUC-PR, mean of five random seeds. The twins are 30 random splits matched to *months ahead*; the gap is twins minus months ahead.
 \* Median: one of the five training runs failed (0.64), and the mean with it is 0.91.
 
-- **Resizing helps on later data.** Months ahead, its worst seed (0.951) beats the best seed of every other version (0.919).
+- **Resizing helps on later data.** Months ahead, its worst seed (0.951) beats the best seed of both other versions (0.899).
 - **Normalising helps too.** Without it, the GRU looks just as good on the published random split, but it loses the most on June.
   The random split hides the problem.
-- **Equal sampling alone is not the explanation.** One reading per 5 seconds at the original length closes only a small part of the gap.
-  So this test shows *that* resizing works here, not exactly why.
+- **We do not know exactly why resizing helps.** This test only shows *that* it works here.
 - **40 or 80 epochs makes no clear difference.** This test chose 80 epochs. The pipeline keeps 40, because in cross-validation both score 0.97.
 
 The notebook and its results are in [`colab/`](colab/README.md). They come from a GPU and are not pinned by Nix. An earlier, smaller test with the
@@ -708,7 +591,7 @@ docker run --rm -v "$(pwd)/output:/output" ghcr.io/hossein-1991/opssat-time-spli
 
 **Can I use the trained models?** Yes, the five models that learn from the 18 features: see [the next part](#change-features-and-see-the-prediction).
 
-**I want to train everything again.** Then build the image yourself. This runs all tests, trains all models and writes the report. It takes about an hour or more:
+**I want to train everything again.** Then build the image yourself. This runs all tests, trains all models and writes the report. It takes about an hour:
 
 ```bash
 git clone https://github.com/Hossein-1991/opssat-time-split
@@ -720,8 +603,8 @@ docker run --rm -v "$(pwd)/output:/output" opssat-time-split
 | | Trains the models? | Time |
 |---|---|---|
 | `docker run` with the finished image | No | Seconds, after the download |
-| `docker build` | Yes, all of them | About an hour or more |
-| Without Docker, with Nix (next part) | Yes, all of them | About 45 minutes the first time |
+| `docker build` | Yes, all of them | About an hour |
+| Without Docker, with Nix (next part) | Yes, all of them | About 25 minutes the first time |
 
 ### Change features and see the prediction
 
@@ -767,7 +650,7 @@ More things to try (replace the end of either command):
 
 **Good to know:**
 
-- **Training data:** the saved models were trained on the published training set (1,594 segments, original readings). They give exactly the same answers as the pipeline on the *published split*.
+- **Training data:** the saved models were trained on the published training set (1,594 segments). They give exactly the same answers as the pipeline on the *published split*.
   The program tells you if a segment was used for training. For a fair test, choose one that was not.
 - **Features belong together.** If you change `len` but not `duration`, you describe a signal that cannot exist. The models still answer, but be careful with the conclusion.
 - **Not saved:** the CNN, the GRU and the straight line, because they read a curve and not features. The normalised XGBoost is also not saved: it uses features of the normalised curve, which are
@@ -791,7 +674,7 @@ nix develop --accept-flake-config --command t run --failfast src/pipeline.t
 ```
 
 The report appears at `pipeline-output/report/artifact/report.html`. The first run
-downloads the environment and then takes about 45 minutes on two CPU cores.
+downloads the environment and then takes about 25 minutes on two CPU cores.
 Running it again takes seconds, because every node is cached. Nix must be allowed to use the
 `rstats-on-nix` binary cache, otherwise it compiles T itself; `setup-wsl.sh` shows the two settings.
 
@@ -830,7 +713,7 @@ The last one needs the finished pipeline. GitHub runs all three after every chan
 ```
 opssat-time-split/
 ├── src/                          # all the code of the project
-│   ├── pipeline.t                #   START HERE: the 32 steps and how they connect
+│   ├── pipeline.t                #   START HERE: the 28 steps and how they connect
 │   ├── features.py               #   raw signal -> 18 features, or a normalised curve of 256 points
 │   ├── splits.py                 #   published split, two time splits, 99 random controls for each
 │   ├── detectors.py              #   all detectors: GRU, CNN, XGBoost, straight line, ...
@@ -859,7 +742,7 @@ opssat-time-split/
 │   └── README.md                 #   how the run was done
 ├── experiments/                  # two side tests, run by hand
 │   ├── gru_original_length.py    #   does the GRU need curves of equal length?
-│   ├── gru_original_length.csv   #   its 44 results
+│   ├── gru_original_length.csv   #   its 33 results
 │   ├── curve_length.py           #   how many points should a curve have?
 │   └── curve_length.csv          #   its results
 ├── predict.py                    # change features and see what the saved models say

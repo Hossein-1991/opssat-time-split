@@ -230,7 +230,7 @@ def standardise(x_train, y_train, x_test):
     return scaler.transform(x_train), scaler.transform(x_test)
 
 
-def predict_splits(inputs, splits, name, variant, columns, seed, scale=True, label=None):
+def predict_splits(inputs, splits, name, columns, seed, scale=True, label=None):
     """Test-set predictions of one detector on every split.
 
     `inputs` has one row per segment: features, or raw curves. Curves are
@@ -251,24 +251,12 @@ def predict_splits(inputs, splits, name, variant, columns, seed, scale=True, lab
         score, flag = fit_score(name, x_train, y_train, x_test, seed)
         parts.append(pd.DataFrame({
             "detector": name if label is None else label,
-            "variant": variant,
             "split": split,
             "segment": test_rows["segment"].to_numpy(),
             "score": score,
             "flag": flag,
         }))
     return pd.concat(parts, ignore_index=True)
-
-
-def predict_variants(as_sampled, harmonised, splits, name, columns, seed, scale=True, label=None):
-    """Run `predict_splits` on the original and the 5-second telemetry."""
-    return pd.concat(
-        [
-            predict_splits(as_sampled, splits, name, "as_sampled", columns, seed, scale, label),
-            predict_splits(harmonised, splits, name, "harmonised", columns, seed, scale, label),
-        ],
-        ignore_index=True,
-    )
 
 
 def train_saved_models(features, columns, seed):

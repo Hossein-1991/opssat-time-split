@@ -42,41 +42,39 @@ june <- campaigns[campaigns$campaign == "June 2022", ]
 
 num <- function(x, digits = 2) formatC(x, digits = digits, format = "f")
 pct <- function(x) paste0(round(100 * x), "%")
-test_of <- function(design, variant, metric) {
-  row <- time_test[time_test$design == design & time_test$variant == variant & time_test$metric == metric, ]
+test_of <- function(design, metric) {
+  row <- time_test[time_test$design == design & time_test$metric == metric, ]
   stopifnot(nrow(row) == 1)
   row
 }
 share_near <- function(design, kind) {
   proximity$share[proximity$design == design & proximity$kind == kind]
 }
-f1_of <- function(detector, design, variant = "as_sampled") {
-  intervals$f1[intervals$detector == detector & intervals$design == design & intervals$variant == variant]
+f1_of <- function(detector, design) {
+  intervals$f1[intervals$detector == detector & intervals$design == design]
 }
-control_f1 <- function(detector, design, variant = "as_sampled") {
+control_f1 <- function(detector, design) {
   comparison$control_mean[comparison$detector == detector & comparison$design == design &
-    comparison$variant == variant & comparison$metric == "f1" & comparison$scope == "all"]
+    comparison$metric == "f1" & comparison$scope == "all"]
 }
 in_text <- function(detector) {
   c(logistic = "logistic regression", random_forest = "the random forest",
     xgboost = "XGBoost", neural_network = "the neural network")[detector]
 }
-ahead_pr <- function(detector, column, variant = "as_sampled") {
+ahead_pr <- function(detector, column) {
   value <- comparison[[column]][comparison$design == "months_ahead" & comparison$metric == "auc_pr" &
-    comparison$scope == "all" & comparison$detector == detector & comparison$variant == variant]
+    comparison$scope == "all" & comparison$detector == detector]
   stopifnot(length(value) == 1)
   value
 }
-raw <- test_of("months_ahead", "as_sampled", "auc_pr")
-thin <- test_of("months_ahead", "harmonised", "auc_pr")
-raw_f1 <- test_of("months_ahead", "as_sampled", "f1")
-thin_f1 <- test_of("months_ahead", "harmonised", "f1")
-losses <- comparison[comparison$design == "months_ahead" & comparison$variant == "as_sampled" &
+raw <- test_of("months_ahead", "auc_pr")
+raw_f1 <- test_of("months_ahead", "f1")
+losses <- comparison[comparison$design == "months_ahead" &
   comparison$scope == "all" & comparison$metric == "auc_pr" &
   comparison$detector %in% c("logistic", "random_forest", "xgboost", "neural_network"), ]
 losses <- losses[order(-losses$gap), ]
 hours <- time_test[time_test$design == "chronological" & time_test$metric %in% c("f1", "auc_pr"), ]
-near_f1 <- test_of("chronological", "as_sampled", "f1")
+near_f1 <- test_of("chronological", "f1")
 ```
 
 ## Summary {.unnumbered}
@@ -84,7 +82,7 @@ near_f1 <- test_of("chronological", "as_sampled", "f1")
 Anomaly detectors for satellites are usually scored on a random split of past data. In operation they have to judge telemetry that does not exist yet. On the OPSSAT-AD benchmark, that difference matters:
 
 - **Months ahead, detectors built on the usual 18 features drop clearly.** Trained on January and February and tested on June, four supervised detectors average an F1 of `r num(raw_f1$time_value)`. Random splits with the same size and mix average `r num(raw_f1$control_mean)`. For AUC-PR the figures are `r num(raw$time_value)` and `r num(raw$control_mean)`.
-- **About a third of that drop goes with a change in sampling rate.** Most channels went from one reading every 5 seconds to one every second. After thinning June to 5 seconds, the AUC-PR gap shrinks from `r num(raw$gap)` to `r num(thin$gap)`, but it does not close.
+- **The sampling rate changed too.** Most channels went from one reading every 5 seconds to one every second, which alone changes several features. It is one of several differences between the two recordings.
 - **What the detector sees matters more than which detector it is.** Detectors that see each segment as a normalised curve barely lose anything. The best one, a recurrent network (GRU), scores an AUC-PR of `r num(ahead_pr("gru", "time_value"))` months ahead, against `r num(ahead_pr("gru", "control_mean"))` for its controls. Even XGBoost goes from `r num(ahead_pr("xgboost", "time_value"))` to `r num(ahead_pr("xgboost_normalised", "time_value"))` when its features are computed on normalised curves.
 - **A straight line is hard to beat.** Without any training, checking how badly a straight line continues the curve gives an AUC-PR of `r num(ahead_pr("straight_line", "time_value"))` months ahead. That is better than all four trained detectors on the published features.
 - **Hours ahead, performance holds.** When the training data already includes the start of the June recording, the average F1 is `r num(near_f1$time_value)`, against `r num(near_f1$control_mean)` for the controls.
@@ -113,14 +111,12 @@ plot_timeline(features, "2022-03-01")
 
 **Matched controls.** A time split also changes the amount of training data, the share of anomalies and the mix of channels. To separate those effects from time itself, each time split is compared with 99 random splits that have *exactly* the same number of segments per channel and class on each side. Only the time order differs.
 
-**One change at a time.** The whole experiment runs twice: on the telemetry as sampled, and with every segment thinned to one reading per 5 seconds.
-
 **Detectors on features.** Logistic regression, random forest, XGBoost and a neural network (two hidden layers, batch normalisation, dropout, mean of three networks) learn from labels. An isolation forest does not. All use the authors' 18 features.
 
 **Detectors on curves.** Three detectors get no features at all. Each segment is resampled to 256 evenly spaced points, then centred and scaled by its own mean and standard deviation. They therefore see only the *shape* of the signal, not its level, size or duration, and hardly its sampling rate.
 
 - **CNN:** a one-dimensional convolutional network that looks for local shapes.
-- **GRU:** a recurrent network that reads the curve point by point in both directions. One training takes about two minutes on a CPU, so it has 10 matched controls instead of 99, only months ahead, and only on the telemetry as sampled.
+- **GRU:** a recurrent network that reads the curve point by point in both directions. One training takes about two minutes on a CPU, so it has 10 matched controls instead of 99, and only months ahead.
 - **Straight line:** no training and no labels. A line through the last 8 points predicts the next 16. The score is the error in the worst window.
 
 **A control for the normalisation.** "XGBoost, normalised" computes the same 18 features on those normalised curves. It shows whether learning from the raw curve helps, or only the normalisation. This detector, the GRU and the straight line were added after seeing how well the CNN did, so treat them as follow-up work, not as planned tests.
@@ -131,35 +127,35 @@ Settings are defaults or were fixed using training data only, and no threshold i
 
 ```{r}
 #| label: fig-aucpr
-#| fig-cap: "AUC-PR for each detector. AUC-PR measures how well anomalies are ranked above normal segments and needs no threshold. Where the diamond lies left of the blue range, the time split is harder than nearly all matched random splits. The GRU was compared with 10 controls, months ahead and as sampled only."
-#| fig-height: 6.6
+#| fig-cap: "AUC-PR for each detector. AUC-PR measures how well anomalies are ranked above normal segments and needs no threshold. Where the diamond lies left of the blue range, the time split is harder than nearly all matched random splits. The GRU was compared with 10 controls, months ahead only."
+#| fig-height: 4.4
 plot_comparison(comparison, "auc_pr", "AUC-PR (higher is better)")
 ```
 
-Months ahead, the four supervised detectors on the published features fall well below their controls. On the telemetry as sampled, `r in_text(losses$detector[1])` loses most (`r num(losses$gap[1])`) and `r in_text(losses$detector[4])` least (`r num(losses$gap[4])`). Hours ahead, they stay close to their controls: the average gap is at most `r num(max(hours$gap), 3)`, although some of these small gaps are larger than chance alone would give (@tbl-test). The isolation forest, which sees no labels, is weak everywhere, so its changes say little.
+Months ahead, the four supervised detectors on the published features fall well below their controls. The largest loss is that of `r in_text(losses$detector[1])` (`r num(losses$gap[1])`), the smallest that of `r in_text(losses$detector[4])` (`r num(losses$gap[4])`). Hours ahead, they stay close to their controls: the average gap is at most `r num(max(hours$gap), 3)`, although some of these small gaps are larger than chance alone would give (@tbl-test). The isolation forest, which sees no labels, is weak everywhere, so its changes say little.
 
 ```{r}
 #| label: tbl-test
 #| tbl-cap: "Mean over the four supervised detectors on the published features. The p-value is the share of matched splits, counting the time split itself, that score as low as the time split. With 99 controls it cannot go below 0.01."
 time_test[time_test$metric %in% c("f1", "auc_pr"), ] |>
-  dplyr::arrange(dplyr::desc(design), variant, dplyr::desc(metric)) |>
+  dplyr::arrange(dplyr::desc(design), dplyr::desc(metric)) |>
   dplyr::transmute(
-    Split = design_labels()[design], Telemetry = variant_labels()[variant],
+    Split = design_labels()[design],
     Metric = c(f1 = "F1", auc_pr = "AUC-PR")[metric],
     `Time split` = num(time_value, 3), `Matched controls` = num(control_mean, 3),
     Gap = num(gap, 3), `p-value` = num(p_value)
   ) |>
-  knitr::kable(align = "lllrrrr")
+  knitr::kable(align = "llrrrr")
 ```
 
 ### Curves against features
 
 ```{r}
 #| label: tbl-raw
-#| tbl-cap: "AUC-PR months ahead, telemetry as sampled: what changes when the detector gets a different input. The GRU's controls are 10 random splits, all others have 99."
+#| tbl-cap: "AUC-PR months ahead: what changes when the detector gets a different input. The GRU's controls are 10 random splits, all others have 99."
 order <- c("gru", "raw_cnn", "xgboost_normalised", "straight_line", "xgboost", "neural_network", "isolation_forest")
 rows <- comparison[comparison$design == "months_ahead" & comparison$scope == "all" & comparison$metric == "auc_pr" &
-                     comparison$variant == "as_sampled" & comparison$detector %in% order, ]
+                     comparison$detector %in% order, ]
 rows <- rows[match(order, rows$detector), ]
 data.frame(
   Detector = c("GRU", "CNN", "XGBoost", "Straight line", "XGBoost", "Neural network", "Isolation forest"),
@@ -203,9 +199,9 @@ gpu[order(-gpu$months_ahead), ] |>
 
 ```{r}
 #| label: tbl-june
-#| tbl-cap: "AUC-PR on June segments only, telemetry as sampled."
+#| tbl-cap: "AUC-PR on June segments only."
 comparison[comparison$design == "months_ahead" & comparison$scope == "future" &
-             comparison$metric == "auc_pr" & comparison$variant == "as_sampled", ] |>
+             comparison$metric == "auc_pr", ] |>
   dplyr::arrange(match(detector, names(detector_labels()))) |>
   dplyr::transmute(
     Detector = detector_labels()[detector], `Trained on Jan/Feb only` = num(time_value),
@@ -219,8 +215,8 @@ comparison[comparison$design == "months_ahead" & comparison$scope == "future" &
 
 ```{r}
 #| label: tbl-f1
-#| tbl-cap: "F1 with 95% intervals, telemetry as sampled. Intervals resample 30-minute blocks of test data, because neighbouring segments are not independent. They do not cover the choice of training data."
-intervals[intervals$variant == "as_sampled", ] |>
+#| tbl-cap: "F1 with 95% intervals. Intervals resample 30-minute blocks of test data, because neighbouring segments are not independent. They do not cover the choice of training data."
+intervals |>
   dplyr::mutate(cell = paste0(num(f1), " (", num(f1_low), " to ", num(f1_high), ")")) |>
   dplyr::select(detector, design, cell) |>
   tidyr::pivot_wider(names_from = design, values_from = cell) |>
@@ -241,7 +237,7 @@ intervals[intervals$variant == "as_sampled", ] |>
 plot_drift(drift)
 ```
 
-**The rest changed too.** Thinning removes much of the drift in the difference-based features, but segment durations, means and variances still differ. That fits the gap that remains. It also fits the result above: normalising each segment removes its level, size, duration and sampling rate, and most of the loss goes with them. This analysis cannot say whether the satellite, its environment or the labelling changed.
+**The rest changed too.** Segment durations, means and variances also differ. That fits the result above: normalising each segment removes its level, size, duration and sampling rate, and most of the loss goes with them. This analysis does not measure how much of the loss comes from the sampling rate alone. It also cannot say whether the satellite, its environment or the labelling changed.
 
 **Close neighbours are not the main problem.** One might expect the random split to look good simply because test segments sit right beside training segments. The hours-ahead split speaks against that. Only `r pct(share_near("chronological", "time"))` of its test segments have a training neighbour within a minute, against `r pct(share_near("chronological", "control"))` in its controls, and the average scores barely differ. What seems to matter is whether the training data covers the *conditions* of the test period.
 
