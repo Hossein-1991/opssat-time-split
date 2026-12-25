@@ -214,28 +214,6 @@ There are nine:
 **When is it an alarm?** For models that learn from labels: when their probability of an anomaly is at least 0.5.
 Isolation forest and straight line give no probability. They raise an alarm when the score is higher than about 80% of the scores in the training set.
 
-### How the GRU works
-
-Think of reading a sentence: you read word by word, and you remember what came before. The GRU does the same with the 256 points.
-
-1. It reads one point and updates its **memory**, which is a list of 32 numbers. It learns by itself what to keep and what to forget.
-2. It does this for all 256 points. A second GRU reads the same curve backwards, so every point is seen with its past and its future.
-3. At each point there are now 32 + 32 = 64 numbers. We take their **mean** and their **maximum** over the whole curve: 128 numbers. The mean tells how
-   common a pattern is. The maximum tells whether it happens at all, even once.
-4. One last layer turns the 128 numbers into one probability.
-
-### How the CNN works
-
-1. A small window of 9 points slides along the curve. 16 such **filters** each learn to react to one pattern, such as a step up.
-2. Three more layers combine these patterns into larger ones.
-3. Mean and maximum over the whole curve, then one last layer, exactly as in the GRU.
-
-```mermaid
-flowchart LR
-  curve["256 points"] --> conv["CNN: 4 convolution layers<br>look for local patterns"] --> pool1["mean and maximum<br>64 numbers"] --> out1["1 probability"]
-  curve --> gru["GRU: 32 units forwards,<br>32 units backwards"] --> pool2["mean and maximum<br>128 numbers"] --> out2["1 probability"]
-```
-
 <details>
 <summary>Exact layers, sizes and training settings of the CNN and the GRU</summary>
 
