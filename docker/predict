@@ -1,0 +1,10 @@
+#!/bin/bash
+# Lets you write: docker run --rm IMAGE predict --segment 1665 --set len=300
+# The environment prints a welcome text; only the answer is shown (streams 3 and 4).
+cd /app || exit 1
+exec 3>&1 4>&2
+nix develop --accept-flake-config path:/app \
+  --command bash -c 'exec python -B predict.py "$@" >&3 2>&4' predict "$@" >/dev/null 2>/tmp/environment.log
+status=$?
+if [ "$status" -ne 0 ] && grep -q '^error' /tmp/environment.log; then cat /tmp/environment.log >&4; fi
+exit "$status"

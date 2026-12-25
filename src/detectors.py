@@ -128,15 +128,14 @@ def anomaly_probability(network, x):
         return torch.sigmoid(network(as_float_tensor(x)).squeeze(1)).double().numpy()
 
 
-def dense_probability(x_train, y_train, x_test, seed, n_members=3):
-    """Mean probability of three dense nets, to damp seed noise."""
-    members = [
+def train_dense_members(x_train, y_train, seed, n_members=3):
+    """Three dense nets with different seeds; their mean damps seed noise."""
+    return [
         train_network(x_train, y_train, seed + member,
                       make_network=lambda: make_dense_network(x_train.shape[1]),
                       epochs=60, batch_size=256, learning_rate=5e-3)
         for member in range(n_members)
     ]
-    return np.mean([anomaly_probability(network, x_test) for network in members], axis=0)
 
 
 def convolution_probability(x_train, y_train, x_test, seed):
@@ -180,26 +179,17 @@ def line_error(curves, first=32, horizon=16, recent=8):
     return worst
 
 
-def network_score(name):
-    """The function that trains network `name` and returns test probabilities."""
-    return {
-        "neural_network": dense_probability,
-        "raw_cnn": convolution_probability,
-        "gru": recurrent_probability,
-    }[name]
+def feature_model_names():
+    """The detectors that read features and can be saved for later use."""
+    return ("logistic", "random_forest", "xgboost", "neural_network", "isolation_forest")
 
 
-def fit_score(name, x_train, y_train, x_test, seed):
-    """Fit detector `name`; return (score, flag) for the test rows."""
+def fit_feature_model(name, x_train, y_train, seed):
+    """Train detector `name` on features and return the trained model."""
     if name == "isolation_forest":  # never sees the labels
-        model = IsolationForest(contamination=0.2, random_state=seed).fit(x_train)
-        return -model.score_samples(x_test), (model.predict(x_test) == -1).astype(int)
-    if name == "straight_line":  # no training; flags the top 20%, as the isolation forest does
-        score = line_error(x_test)
-        return score, (score > np.quantile(line_error(x_train), 0.8)).astype(int)
-    if name in ("neural_network", "raw_cnn", "gru"):
-        score = network_score(name)(x_train, y_train, x_test, seed)
-        return score, (score >= 0.5).astype(int)
+        return IsolationForest(contamination=0.2, random_state=seed).fit(x_train)
+    if name == "neural_network":
+        return train_dense_members(x_train, y_train, seed)
     if name == "logistic":
         model = LogisticRegression(max_iter=5000)
     elif name == "random_forest":
@@ -208,8 +198,30 @@ def fit_score(name, x_train, y_train, x_test, seed):
         model = XGBClassifier(random_state=seed, n_jobs=1)
     else:
         raise ValueError(f"unknown detector: {name}")
-    score = model.fit(x_train, y_train).predict_proba(x_test)[:, 1]
+    return model.fit(x_train, y_train)
+
+
+def apply_feature_model(name, model, x):
+    """Score and 0/1 flag of a trained feature model for each row of `x`."""
+    if name == "isolation_forest":
+        return -model.score_samples(x), (model.predict(x) == -1).astype(int)
+    if name == "neural_network":
+        score = np.mean([anomaly_probability(network, x) for network in model], axis=0)
+    else:
+        score = model.predict_proba(x)[:, 1]
     return score, (score >= 0.5).astype(int)
+
+
+def fit_score(name, x_train, y_train, x_test, seed):
+    """Fit detector `name`; return (score, flag) for the test rows."""
+    if name == "straight_line":  # no training; flags the top 20%, as the isolation forest does
+        score = line_error(x_test)
+        return score, (score > np.quantile(line_error(x_train), 0.8)).astype(int)
+    if name in ("raw_cnn", "gru"):
+        train_and_score = {"raw_cnn": convolution_probability, "gru": recurrent_probability}[name]
+        score = train_and_score(x_train, y_train, x_test, seed)
+        return score, (score >= 0.5).astype(int)
+    return apply_feature_model(name, fit_feature_model(name, x_train, y_train, seed), x_test)
 
 
 def standardise(x_train, y_train, x_test):
@@ -257,3 +269,35 @@ def predict_variants(as_sampled, harmonised, splits, name, columns, seed, scale=
         ],
         ignore_index=True,
     )
+
+
+def train_saved_models(features, columns, seed):
+    """Fit every feature model on the published training segments and keep it.
+
+    The result is a plain dictionary of library objects, so it can be pickled.
+    """
+    torch.set_num_threads(1)
+    train = features[features["published_train"] == 1]
+    x = train[list(columns)].to_numpy(dtype=float)
+    y = train["anomaly"].to_numpy()
+    scaler = StandardScaler().fit(x[y == 0])  # nominal rows only, as in `standardise`
+    scaled = scaler.transform(x)
+    return {
+        "columns": list(columns),
+        "scaler": scaler,
+        "models": {name: fit_feature_model(name, scaled, y, seed) for name in feature_model_names()},
+    }
+
+
+def predict_saved(saved, table):
+    """One row per row of `table` and model: score, and 1 if it is an alarm."""
+    missing = [name for name in saved["columns"] if name not in table.columns]
+    if len(missing) > 0:
+        raise ValueError(f"missing features: {', '.join(missing)}")
+    x = table[saved["columns"]].to_numpy(dtype=float)
+    scaled = saved["scaler"].transform(x)
+    parts = []
+    for name, model in saved["models"].items():
+        score, flag = apply_feature_model(name, model, scaled)
+        parts.append(pd.DataFrame({"row": range(len(table)), "detector": name, "score": score, "flag": flag}))
+    return pd.concat(parts, ignore_index=True)

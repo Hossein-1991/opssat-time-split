@@ -31,4 +31,7 @@ RUN nix develop --accept-flake-config path:/app --command python -B -m pytest \
  && nix develop --accept-flake-config path:/app --command t run --failfast src/pipeline.t \
  && nix develop --accept-flake-config path:/app --command t test
 
+# docker run --rm IMAGE predict --segment 1665 --set smooth10_n_peaks=2
+RUN ln -s /app/docker/predict /usr/local/bin/predict
+
 CMD ["bash", "-c", "mkdir -p /output && cp -r /app/pipeline-output/report/. /output/ && echo 'Report: output/artifact/report.html'"]

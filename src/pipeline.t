@@ -154,6 +154,13 @@ p = pipeline {
     serializer = ^ipc
   )
 
+  -- The feature models once more, trained on the published split and kept, for predict.py
+  models = pyn(
+    command = <{ train_saved_models(features, feature_names(), seed=2137) }>,
+    functions = ["src/features.py", "src/detectors.py"],
+    deserializer = ^ipc
+  )
+
   -- 6. Statistics in R ---------------------------------------------------------
   scores = rn(
     command = <{
@@ -269,4 +276,5 @@ if (type(built) != "String") {
   -- `pipeline-output` is the one folder T leaves out of its cache key. Copying the
   -- report anywhere else in the project would trigger a full rebuild next time.
   pipeline_copy(node = "report", target_dir = "pipeline-output")
+  pipeline_copy(node = "models", target_dir = "pipeline-output")
 }

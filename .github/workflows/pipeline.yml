@@ -76,6 +76,12 @@ jobs:
           test -s output/artifact/report.html
           docker image ls "$IMAGE"
 
+      - name: The saved models answer inside the image
+        run: |
+          docker run --rm "$IMAGE:latest" predict --segment 1665 --set smooth10_n_peaks=2 | tee answer.txt
+          grep -q "Changed: smooth10_n_peaks" answer.txt
+          grep -q "^Neural network.*anomaly" answer.txt
+
       - name: Publish the image
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -42,6 +42,8 @@ Anything that weakens that comparison breaks the project, even if tests pass.
 - Tables pass between Python and R as `^ipc`. NEVER write CSV files between nodes.
 - NEVER read files, the clock or the network inside a node.
 - Every random step takes an explicit seed argument.
+- `models/feature_models.pkl` is a copy of the node `models`. NEVER edit it by hand. After changing features or feature
+  models, build the pipeline and run `cp pipeline-output/models/artifact models/feature_models.pkl`.
 
 ## 6. Code traps to avoid
 

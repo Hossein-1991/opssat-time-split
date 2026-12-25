@@ -706,8 +706,7 @@ docker run --rm -v "$(pwd)/output:/output" ghcr.io/hossein-1991/opssat-time-spli
 
 **Does it train the models again? No.** GitHub already trained everything when it built the image. You only get the finished results.
 
-**Can I use a trained model on new data? Not at the moment.** The pipeline saves the *predictions* of the models, not the models themselves. The question here needs many splits, and
-every split trains its own models: almost 3,000 in total. So there is no single "final" model in the image.
+**Can I use the trained models?** Yes, the five models that learn from the 18 features: see [the next part](#change-features-and-see-the-prediction).
 
 **I want to train everything again.** Then build the image yourself. This runs all tests, trains all models and writes the report. It takes about an hour or more:
 
@@ -723,6 +722,57 @@ docker run --rm -v "$(pwd)/output:/output" opssat-time-split
 | `docker run` with the finished image | No | Seconds, after the download |
 | `docker build` | Yes, all of them | About an hour or more |
 | Without Docker, with Nix (next part) | Yes, all of them | About 45 minutes the first time |
+
+### Change features and see the prediction
+
+The five models that read the 18 published features are **saved after training**. You can change a feature and see at once what each model says. Nothing is trained again.
+
+**With Docker:**
+
+```bash
+docker run --rm ghcr.io/hossein-1991/opssat-time-split predict --segment 1665 --set smooth10_n_peaks=2
+```
+
+**With Nix, inside the project folder:**
+
+```bash
+nix develop --command python predict.py --segment 1665 --set smooth10_n_peaks=2
+```
+
+This takes segment 1665, changes one feature and asks all five models twice, before and after the change:
+
+```
+Segment 1665: really normal, not used for training.
+
+Changed: smooth10_n_peaks from 1 to 2
+
+                        original       changed
+Logistic regression  0.00 normal   0.18 normal
+Random forest        0.01 normal   0.38 normal
+XGBoost              0.00 normal   0.02 normal
+Neural network       0.01 normal  0.94 anomaly
+Isolation forest *   0.42 normal  0.46 anomaly
+```
+
+With one more peak in the smoothed signal, the neural network changes its mind: from 0.01 (normal) to 0.94 (anomaly). XGBoost does not.
+
+More things to try (replace the end of either command):
+
+| You want to | Write |
+|---|---|
+| See the 18 features of a segment | `--segment 104 --features` |
+| Change several features | `--segment 122 --set len=460 duration=459` |
+| Write the features into a file | `--segment 104 --save my.csv` (with Nix) |
+| Predict all rows of your own file | `--csv my.csv` (with Nix) |
+
+**Good to know:**
+
+- **Training data:** the saved models were trained on the published training set (1,594 segments, original readings). They give exactly the same answers as the pipeline on the *published split*.
+  The program tells you if a segment was used for training. For a fair test, choose one that was not.
+- **Features belong together.** If you change `len` but not `duration`, you describe a signal that cannot exist. The models still answer, but be careful with the conclusion.
+- **Not saved:** the CNN, the GRU and the straight line, because they read a curve and not features. The normalised XGBoost is also not saved: it uses features of the normalised curve, which are
+  other numbers.
+- The models are in [`models/feature_models.pkl`](models/), and the program is [`predict.py`](predict.py).
 
 ### Build everything from the beginning
 
@@ -780,7 +830,7 @@ The last one needs the finished pipeline. GitHub runs all three after every chan
 ```
 opssat-time-split/
 ├── src/                          # all the code of the project
-│   ├── pipeline.t                #   START HERE: the 31 steps and how they connect
+│   ├── pipeline.t                #   START HERE: the 32 steps and how they connect
 │   ├── features.py               #   raw signal -> 18 features, or a normalised curve of 256 points
 │   ├── splits.py                 #   published split, two time splits, 99 random controls for each
 │   ├── detectors.py              #   all detectors: GRU, CNN, XGBoost, straight line, ...
@@ -812,13 +862,15 @@ opssat-time-split/
 │   ├── gru_original_length.csv   #   its 44 results
 │   ├── curve_length.py           #   how many points should a curve have?
 │   └── curve_length.csv          #   its results
+├── predict.py                    # change features and see what the saved models say
+├── models/feature_models.pkl     # the five trained models that read the 18 features
 ├── results/                      # all scores of the pipeline as tables
 │   ├── twins_auc_pr.csv          #   AUC-PR of every model on all 99 random twins
 │   ├── twins_f1.csv              #   the same with F1
 │   ├── real_splits.csv           #   more scores for published, months ahead and hours ahead
 │   └── README.md                 #   what the columns mean
 ├── tests/
-│   ├── python/                   #   tests of features, splits, detectors and the Colab table
+│   ├── python/                   #   tests of features, splits, detectors, saved models and the Colab table
 │   ├── testthat/                 #   tests of the R functions
 │   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
 │   └── fixtures/                 #   reference metrics made with scikit-learn
@@ -829,6 +881,7 @@ opssat-time-split/
 ├── tproject.toml                 # the R and Python packages this project needs
 ├── flake.nix, flake.lock         # exact versions of everything, for Nix
 ├── Dockerfile, .dockerignore     # recipe for the Docker image
+├── docker/predict                # the `predict` command inside the image
 ├── .github/workflows/pipeline.yml  # GitHub: test, build, publish the Docker image
 ├── setup-wsl.sh                  # one-command setup for Ubuntu and WSL2
 ├── pytest.ini                    # settings for the Python tests

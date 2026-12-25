@@ -9,7 +9,7 @@ assert(expect_nodes(p, [
   "feature_audit", "splits",
   "pred_logistic", "pred_forest", "pred_xgboost", "pred_network", "pred_isolation",
   "normalised", "normalised_5s", "pred_normalised", "pred_raw", "pred_raw_5s",
-  "pred_line", "pred_gru", "pred_gru_controls",
+  "pred_line", "pred_gru", "pred_gru_controls", "models",
   "scores", "comparison", "time_test", "f1_intervals",
   "proximity", "campaigns", "drift", "claims", "report"
 ]))
@@ -26,6 +26,7 @@ assert(expect_dependency(p, "curves", "pred_gru"))
 assert(expect_dependency(p, "pred_gru_controls", "scores"))
 assert(expect_dependency(p, "pred_line", "scores"))
 assert(expect_dependency(p, "claims", "report"))
+assert(expect_dependency(p, "features", "models"))
 assert(expect_runtime(p, "pred_network", "Python"))
 assert(expect_runtime(p, "scores", "R"))
 assert(expect_serializer(p, "pred_network", ^ipc))
