@@ -247,6 +247,7 @@ plot_drift(drift)
 
 ## Checks on the pipeline
 
+- **Why Python and R.** The course requires at least two languages that exchange data. The task itself does not need R: Python alone could do all of it. Here Python prepares the data and makes the predictions, and R calculates the scores, the statistics and the figures.
 - **Features.** Recomputed from raw telemetry, `r sum(audit$n_different == 0)` of 18 features match the authors' file in all `r format(audit$n_segments[1], big.mark = ",")` segments. The two smoothed peak counts differ in `r sum(audit$n_different)` of `r format(2 * audit$n_segments[1], big.mark = ",")` values, where rounding in the last digit decides whether a flat top is one peak or two.
 - **Published result.** On the authors' feature file, logistic regression gives an F1 of 0.800, as in their Table 3. On the recomputed features it gives `r num(f1_of("logistic", "published"), 3)`. The reason is `smooth10_n_peaks`: it is almost constant among normal segments, so after scaling, a difference of one peak becomes about 20 standard deviations.
 - **Conclusions.** The build stops if a rerun no longer supports any of these `r nrow(claims)` statements:

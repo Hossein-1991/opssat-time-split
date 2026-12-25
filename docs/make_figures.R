@@ -1,4 +1,4 @@
-# Draws the three README figures from the raw data. Run by hand from the root:
+# Draws the four README figures from the raw data. Run by hand from the root:
 #   nix develop --command Rscript docs/make_figures.R
 library(ggplot2)
 source("src/plots.R")
@@ -61,6 +61,27 @@ right <- ggplot(curve, aes(point, value)) +
   labs(x = "Point", y = NULL, title = "Form 2: 256 normalised points") + report_theme()
 figure_3 <- patchwork::wrap_plots(left, middle, right, nrow = 1, widths = c(1, 0.75, 1))
 ggsave("docs/images/forms.png", figure_3, width = 11, height = 3.3, dpi = 170, bg = "white")
+
+# Figure 4: readings against points, for the shortest and the longest segment ---------
+draw_resizing <- function(id) {
+  rows <- telemetry[telemetry$segment == id, ]
+  rows <- rows[order(rows$timestamp), ]
+  time <- as.numeric(as.POSIXct(rows$timestamp, format = "%Y-%m-%dT%H:%M:%OS", tz = "UTC"))
+  time <- time - min(time)
+  moments <- seq(0, max(time), length.out = 256)
+  draw <- function(x, y, title, colour, size) {
+    ggplot(data.frame(x, y), aes(x, y)) + geom_point(colour = colour, size = size) +
+      labs(x = "Seconds", y = NULL, title = title) + ylim(range(rows$value)) +
+      report_theme() + theme(axis.text.y = element_blank(), plot.title = element_text(size = 13))
+  }
+  list(
+    draw(time, rows$value, sprintf("Segment %d: %s readings", id, format(nrow(rows), big.mark = ",")),
+         "#f47230", if (nrow(rows) < 50) 3 else 0.6),
+    draw(moments, approx(time, rows$value, moments)$y, sprintf("Segment %d: 256 points", id), "#257de0", 0.6)
+  )
+}
+figure_4 <- patchwork::wrap_plots(c(draw_resizing(1069), draw_resizing(322)), ncol = 2)
+ggsave("docs/images/points.png", figure_4, width = 10, height = 5.4, dpi = 170, bg = "white")
 
 # Figure 2: which segments each split trains on ------------------------------------
 start <- tapply(telemetry$timestamp, telemetry$segment, min)

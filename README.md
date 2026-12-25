@@ -75,6 +75,18 @@ learned from the first period still work in the second?
 | 4 January to 11 February 2022 | 1,026 | 106 (10%) | 5 on all channels |
 | 1 to 2 June 2022 (about 15 hours) | 1,097 | 328 (30%) | 1 on five channels, 5 on two |
 
+### Important: in June, most sensors were read more often
+
+Look at the last column of the table above.
+
+- **January and February:** every sensor was read once every **5 seconds**.
+- **June:** five of the seven sensors were read once every **second**. That is 793 of the 1,097 June segments. The other two sensors stayed at 5 seconds.
+
+So one minute of signal gives about 12 readings in winter, but about 60 in June. The signal is not longer, it was only read more often.
+You can see this in the column `sampling` of `segments.csv`: it is 5 or 1.
+
+This matters twice in section 3: it is one reason for [resizing](#how-a-signal-becomes-a-curve), and it needs [an extra check](#an-extra-check-was-june-only-read-more-often).
+
 ## 2. Training and test
 
 A model first learns from segments whose label it can see. This is **training**. Then it gets segments that it has never seen, and we
@@ -158,6 +170,25 @@ The pipeline calculates both forms from `segments.csv`. The authors' own 18 feat
 
 ### How a signal becomes a curve
 
+**First, two words: a *reading* is not a *point*.**
+
+| | Reading | Point |
+|---|---|---|
+| **Where does it come from?** | The satellite **measured** it | We **calculated** it from the readings |
+| **How many per segment?** | Different: from 8 to 1,040 | Always 256 |
+| **Where is it?** | In `segments.csv` | In the curve that the CNN, the GRU and the straight line get |
+
+![Two real segments. Segment 1069 has 8 readings, segment 322 has 1,040 readings. After resizing, both have 256 points and nearly the same shape as before](docs/images/points.png)
+
+Orange is what the satellite measured. Blue is what we calculate from it.
+
+- **Segment 1069 has only 8 readings**, one every 5 seconds. We draw straight lines between them and take 256 evenly spaced values from those lines.
+  Between two readings there are now about 36 points. They look like more data, but they contain nothing new.
+- **Segment 322 has 1,040 readings**, one every second. Here 256 points are fewer than the readings: about one point for every 4 seconds.
+  Small details can get lost: the single high reading at about 290 seconds is gone in the blue curve.
+
+So "256 points" never means that the satellite measured 256 times.
+
 **1. Resizing to 256 points.**
 
 The GRU gets only the values, one after the other. It does not get the times. That is a problem, because some sensors were read every
@@ -211,9 +242,21 @@ lasted are no longer visible.
 
 The code is `resample_curve()` in [`src/features.py`](src/features.py).
 
+### Can the GRU also read the original lengths?
+
+Yes. A GRU can read a list of any length, so for the GRU resizing is a choice. That is why **we tested both situations**, with the same GRU:
+
+| What the GRU reads | Example: segment 1069 | Example: segment 322 | AUC-PR in June (higher is better) | Lost against random twins |
+|---|---:|---:|---:|---:|
+| **Resized** (used in this project) | 256 points | 256 points | **0.96** | **0.01** |
+| **Original length** | 8 readings | 1,040 readings | 0.90 | 0.07 |
+
+Both are normalised. The resized version is better in June, so the pipeline uses that one. This test ran on a GPU in Google Colab, outside the pipeline.
+[Section 7](#does-a-gru-need-resizing) has the full table with two more versions.
+
 ### An extra check: was June only read more often?
 
-**The problem.** In January and February, every sensor was read once every 5 seconds. In June, five of the seven sensors were read once every second.
+**The problem.** As [section 1](#important-in-june-most-sensors-were-read-more-often) says, sensors were read every 5 seconds in winter, but most of them every second in June.
 So if a model gets worse in June, there are two possible reasons:
 
 - the signals of the satellite really changed, or
@@ -378,6 +421,11 @@ flowchart LR
   class c,d r
 ```
 
+> **Why is R used here? Because the course requires it.** The pipeline must use at least two languages that exchange data, for example Python + R.
+> The task itself does not need R: Python alone could do all of it. Nix does not count, because it only installs the software and never works on the data.
+>
+> So the work is split in a simple way: **Python makes the predictions, R judges them**. R was chosen because statistics and figures are its strength.
+
 Let us follow **segment 104** (the one that drops to zero) through all four.
 
 ### Stage 1: Prepare
@@ -433,16 +481,6 @@ This stage also looks for the reason: which features changed the most between wi
 
 1. **Check:** the 12 main conclusions of the report are tested against the new numbers, for example *"the GRU has the best AUC-PR"*. If one is not true, everything stops and no report is written.
 2. **Write:** the tables and figures are put into `report.html`.
-
-### Why Python *and* R?
-
-Python alone could do all of this, also the scores. There are two reasons for using both:
-
-- **The course requires it.** A pipeline must use at least two languages and pass tables between them. T makes this easy, and showing it is part of this project.
-  Nix does not count as one of the two: it installs the software, but it does not work on the data. The course names Python + R as an example.
-- **Each language does what it is good at.** The models need Python libraries such as PyTorch and XGBoost. Statistics, tables and figures are R's strength.
-
-The border is simple: **Python makes the predictions, R judges them.**
 
 ### What one step looks like in the code
 
@@ -732,8 +770,8 @@ opssat-time-split/
 │   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
 │   └── fixtures/                 #   reference metrics made with scikit-learn
 ├── docs/
-│   ├── make_figures.R            #   draws the three figures of this README
-│   └── images/                   #   those three figures
+│   ├── make_figures.R            #   draws the four figures of this README
+│   └── images/                   #   those four figures
 ├── tproject.toml                 # the R and Python packages this project needs
 ├── flake.nix, flake.lock         # exact versions of everything, for Nix
 ├── Dockerfile, .dockerignore     # recipe for the Docker image
