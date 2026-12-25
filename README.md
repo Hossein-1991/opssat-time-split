@@ -211,26 +211,54 @@ lasted are no longer visible.
 
 The code is `resample_curve()` in [`src/features.py`](src/features.py).
 
-### Why everything is calculated twice
+### An extra check: was June only read more often?
 
-In January and February, every sensor was read once every 5 seconds. In June, five of the seven sensors were read once every second. So a June
-segment can have five times as many readings, **although the signal itself has not changed**. Some features then change too. Segment 104 again:
+**The problem.** In January and February, every sensor was read once every 5 seconds. In June, five of the seven sensors were read once every second.
+So if a model gets worse in June, there are two possible reasons:
 
-| Segment 104 | Readings | `len` | `smooth10_n_peaks` | `diff2_peaks` |
-|---|---|---:|---:|---:|
-| **Original:** one reading per second | all 175 | 175 | 2 | 5 |
-| **Thinned:** one reading per 5 seconds | every fifth one: 35 | 35 | 1 | 1 |
+- the signals of the satellite really changed, or
+- the signals are the same, but they were **read more often**, and that confuses the model.
 
-If a model gets worse in June, is it because the *satellite's signals* changed, or only because they were *read more often*?
-To find out, we calculate everything twice:
+**The check.** We make June look as if it had been read like January: for sensors that were read every second, we keep one reading and throw away the next four.
+This is called **thinning**. Then we train and test the models again and compare.
 
-1. **With the original readings** (called `as_sampled` in the code).
-2. **With thinned readings** (called `harmonised`). Segments with one reading per second keep only every fifth reading. Then January and June are read equally often.
+| | Readings of a 10-second signal | Segment 104 |
+|---|---|---:|
+| **Original** | `2, 2.4, 2.8, 3.2, 3.6, 4, 4.8, 5.6, 6.4, 7.2, 8` | 175 readings |
+| **Thinned** | `2, 4, 8` | 35 readings |
 
-The four learning models on features score 0.74 in June with the original readings and 0.81 with thinned ones; their twins score 0.94 both times (AUC-PR).
-So the reading speed explains a part of the loss, but not most of it.
+Segments that were already read every 5 seconds do not change.
 
-All tables on this page use the original readings, unless they say otherwise. The GRU was only run with those, because it is slow.
+**Thinning is not resizing.** There is one dataset. Thinning is an optional step *before* everything else. Features and curves are then made in exactly the same way,
+and a curve always has 256 points:
+
+```mermaid
+flowchart LR
+  raw["segments.csv<br>all readings"] --> a["Original<br>104: 175 readings"]
+  raw -->|"thinning"| b["Thinned<br>104: 35 readings"]
+  a --> a1["18 features"]
+  a -->|"resizing"| a2["Curve: 256 points"]
+  b --> b1["18 features"]
+  b -->|"resizing"| b2["Curve: 256 points"]
+```
+
+| | Thinning | Resizing |
+|---|---|---|
+| **Question** | Was June worse only because it was read more often? | How do we give the CNN and the GRU a list of fixed length? |
+| **What it does** | Throws readings away | Makes 256 evenly spaced points |
+| **Used for** | One extra check | Every curve, always |
+
+**The answer.** This is the average AUC-PR of the four models that learn from the 18 published features:
+
+| | June | Random twins | Lost |
+|---|---:|---:|---:|
+| Original readings | 0.74 | 0.94 | 0.20 |
+| Thinned readings | 0.80 | 0.94 | 0.13 |
+
+With thinned readings the models lose less, but they still lose a lot. So reading more often is **one part** of the reason, not all of it.
+
+**You can forget thinning for the rest of this page:** all other results use the original readings, unless they say otherwise. The GRU was only run with those, because it is slow.
+In the code, the original readings are called `as_sampled` and the thinned ones `harmonised`.
 
 ## 4. The models
 
@@ -411,6 +439,7 @@ This stage also looks for the reason: which features changed the most between wi
 Python alone could do all of this, also the scores. There are two reasons for using both:
 
 - **The course requires it.** A pipeline must use at least two languages and pass tables between them. T makes this easy, and showing it is part of this project.
+  Nix does not count as one of the two: it installs the software, but it does not work on the data. The course names Python + R as an example.
 - **Each language does what it is good at.** The models need Python libraries such as PyTorch and XGBoost. Statistics, tables and figures are R's strength.
 
 The border is simple: **Python makes the predictions, R judges them.**
