@@ -472,6 +472,26 @@ Here the models train on the oldest 1,594 segments and are tested on the newest 
 
 A minus sign means that the time split was even a little better than its twins.
 
+### Hours ahead (F1 score)
+
+The same test with the F1 score. The columns mean the same as in [June (F1 score)](#june-f1-score). There are 529 test segments: 175 anomalies and 354 normal ones.
+
+| Model | Anomalies found (of 175) | Missed | False alarms (of 354 normal) | F1 hours ahead | F1, average of twins | F1 on the published split |
+|---|---:|---:|---:|---:|---:|---:|
+| GRU | 161 | 14 | 2 | 0.953 | no twins | 0.947 |
+| CNN | 149 | 26 | 3 | 0.911 | 0.913 | 0.908 |
+| XGBoost, normalised | 152 | 23 | 3 | 0.921 | 0.921 | 0.941 |
+| Straight line | 162 | 13 | 49 | 0.839 | 0.864 | 0.888 |
+| Random forest | 143 | 32 | 2 | 0.894 | 0.905 | 0.921 |
+| XGBoost | 153 | 22 | 3 | 0.924 | 0.912 | 0.918 |
+| Neural network | 151 | 24 | 4 | 0.915 | 0.922 | 0.936 |
+| Logistic regression | 139 | 36 | 9 | 0.861 | 0.820 | 0.784 |
+| Isolation forest | 44 | 131 | 158 | 0.233 | 0.299 | 0.302 |
+
+Here the alarms work well too. Most models raise fewer than 10 false alarms, and their F1 is close to the average of their twins.
+Compare XGBoost: 3 false alarms among 354 normal segments here, but 143 among 769 in June. The GRU is again the best, with an F1 of 0.953.
+It has no twins here, because it is slow: its 10 twins were only trained for June.
+
 More scores for the three real splits (AUC-ROC, precision, recall, MCC) are in [`results/real_splits.csv`](results/real_splits.csv).
 
 ### What this means
