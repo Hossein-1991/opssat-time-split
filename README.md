@@ -409,6 +409,35 @@ A loss of 0.02 or less says little: even the straight line loses that much, alth
 
 ### The alarms in June (F1)
 
+**What is an alarm?** It is the final yes/no answer of a model for one segment. *Alarm* means: "I think this segment is an anomaly." *No alarm* means: "I think it is normal."
+Nothing rings on the satellite. It is only the label that the model predicts.
+
+A model first gives a **score**. The score then becomes an answer with a **limit**. For the GRU, the score is a probability and the limit is 0.5:
+
+- score 0.998 → at least 0.5 → **alarm**
+- score 0.001 → below 0.5 → **no alarm**
+
+An alarm can be right or wrong. So there are four cases. Here is one real June segment for each, with the answer of the GRU:
+
+| Segment | What it really is | Score | Answer | Result | How often in June (GRU) |
+|---|---|---:|---|---|---:|
+| 104 | Anomaly | 0.998 | Alarm | **Found**: correct | 284 |
+| 52 | Anomaly | 0.003 | No alarm | **Missed**: wrong | 44 |
+| 58 | Normal | 0.972 | Alarm | **False alarm**: wrong | 23 |
+| 122 | Normal | 0.001 | No alarm | Correct | 746 |
+
+Together these are all 1,097 June segments. The first two rows are the 328 anomalies, the last two the 769 normal segments.
+
+**How does this become F1?** With the numbers of the GRU:
+
+- It raised 284 + 23 = 307 alarms, and 284 of them were right: 93%. This is called **precision**.
+- There were 328 anomalies, and it found 284 of them: 87%. This is called **recall**.
+- **F1** combines both into one number: 2 × 284 / (2 × 284 + 23 + 44) = **0.894**.
+
+F1 is only high if both are high. A model that raises an alarm for *every* segment finds all anomalies, but its F1 is only 0.46, because 769 alarms are false.
+
+The same counts for all models:
+
 | Model | Anomalies found (of 328) | Missed | False alarms (of 769 normal) | F1 in June | F1, average of twins | F1 on the published split |
 |---|---:|---:|---:|---:|---:|---:|
 | GRU | 284 | 44 | 23 | 0.894 | 0.896 | 0.947 |
