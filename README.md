@@ -514,6 +514,10 @@ normalising then enlarges the noise until it looks like a real signal. That is t
 
 These ran outside the pipeline, mostly on a GPU in Google Colab. Their software is not pinned by Nix, so they support the main result but are not part of it.
 
+**Is that because of the GPU? No.** Nix can also pin software for a GPU, such as PyTorch with CUDA. The reason is **Google Colab**: it comes with its own software, which Google updates from time to time.
+Two things stay outside Nix on most computers, though: the GPU itself and its driver. A different GPU can change the last digits of a result, even with the same software.
+That is why the GRU was trained again inside the pipeline, on a normal processor (CPU) and with software pinned by Nix.
+
 ### Can a large pretrained model do better? Chronos-3
 
 **What is it?** Chronos-3 is a large model made by Amazon. It was trained on many time series from other fields. Its job is *forecasting*: it sees the beginning of a curve and
@@ -590,7 +594,7 @@ AUC-PR, mean of five random seeds. The twins are 30 random splits matched to *mo
 - **We do not know exactly why resizing helps.** This test only shows *that* it works here.
 - **40 or 80 epochs makes no clear difference.** This test chose 80 epochs. The pipeline keeps 40, because in cross-validation both score 0.97.
 
-The notebook and its results are in [`colab/`](colab/README.md). They come from a GPU and are not pinned by Nix. An earlier, smaller test with the
+The notebook and its results are in [`colab/`](colab/README.md). They come from Google Colab, so they are not pinned by Nix. An earlier, smaller test with the
 pinned software, but without separate tuning, gave the same order months ahead for the best and the worst version; it is in [`experiments/`](experiments/).
 
 ### Would a Transformer be better?
