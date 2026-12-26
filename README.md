@@ -407,10 +407,11 @@ How to read one row: XGBoost scores 0.745 in June. Its 99 twins score between 0.
 
 A loss of 0.02 or less says little: even the straight line loses that much, although it learns nothing. The June segments are simply a little harder for it.
 
-### The alarms in June (F1)
+### June (F1 score)
 
-**What is an alarm?** It is the final yes/no answer of a model for one segment. *Alarm* means: "I think this segment is an anomaly." *No alarm* means: "I think it is normal."
-Nothing rings on the satellite. It is only the label that the model predicts.
+This is the same June test as in the table above, but with the F1 score. AUC-PR looks at the *order* of the scores. F1 looks at the final yes/no *answers*: is this segment an anomaly?
+
+We call the answer "yes, an anomaly" an **alarm**, because it acts like one: it tells people to look at this segment. The answer "no, it is normal" is **no alarm**.
 
 A model first gives a **score**. The score then becomes an answer with a **limit**. For the GRU, the score is a probability and the limit is 0.5:
 
@@ -428,7 +429,7 @@ An alarm can be right or wrong. So there are four cases. Here is one real June s
 
 Together these are all 1,097 June segments. The first two rows are the 328 anomalies, the last two the 769 normal segments.
 
-**How does this become F1?** With the numbers of the GRU:
+**How do we get the F1 score from this?** With the numbers of the GRU:
 
 - It raised 284 + 23 = 307 alarms, and 284 of them were right: 93%. This is called **precision**.
 - There were 328 anomalies, and it found 284 of them: 87%. This is called **recall**.
