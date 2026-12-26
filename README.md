@@ -271,13 +271,7 @@ There are nine:
 | **GRU** | Curve | Reads the curve point by point and remembers what came before. **The best model.** |
 | **Straight line** | Curve | No learning at all. It continues the curve with a straight line and measures how wrong the line is. The simple baseline. |
 
-**The score is not always a probability.** This is the only difference in what the models return:
-
-| | Seven models that learn from labels | Straight line | Isolation forest |
-|---|---|---|---|
-| **Score** | A probability from 0 to 1 | The size of its largest error, from 0 upwards | How unusual the segment is |
-| **Alarm, if** | the probability is at least 0.5 | the score is higher than 80% of the scores in the training set | the same |
-| **Example:** segment 104 | GRU: 0.998 → alarm | 3.30, limit 0.27 → alarm | 0.48 → alarm |
+**The score is not always a probability.** This is the only difference in what the models return.
 
 <details>
 <summary>Exact layers, sizes and training settings of the CNN and the GRU</summary>
