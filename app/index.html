@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change the features</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --ink:#191919; --soft:#5c5c5c; --line:#dcdcdc; --blue:#1f6fc9; --orange:#c9500f; --orange-pale:#fdeee5; --blue-pale:#e6f0fb; }
+* { box-sizing:border-box }
+body { margin:0; font:16px/1.45 system-ui,"Segoe UI",sans-serif; color:var(--ink); background:#fff }
+main { max-width:1240px; margin:0 auto; padding:24px }
+h1 { font-size:26px; margin:0 0 4px } h2 { font-size:18px; margin:0 0 8px }
+p { margin:0 0 12px } .soft { color:var(--soft) } .small { font-size:14px }
+.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:16px 0 20px }
+button,input[type=number] { font:inherit; min-height:38px; border:1px solid #8d8d8d; border-radius:6px; background:#fff; color:inherit; padding:4px 12px }
+button { cursor:pointer } button:hover { background:#f2f2f2 }
+button.main { background:var(--ink); color:#fff; border-color:var(--ink) } button.main:disabled { background:#fff; color:#767676; border-color:var(--line); cursor:default }
+:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+#number { width:100px }
+.columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:40px; align-items:start }
+.left { position:sticky; top:16px }
+svg { display:block; width:100%; height:auto } svg text { font-size:12px; fill:var(--soft) }
+table { border-collapse:collapse; width:100%; margin-top:4px } th { text-align:left; font-weight:600; font-size:14px; color:var(--soft) }
+td,th { padding:7px 8px 7px 0; border-bottom:1px solid var(--line); vertical-align:middle } td:first-child { font-weight:600 }
+.answer { display:inline-block; min-width:78px; text-align:center; border-radius:5px; padding:1px 8px; font-weight:600; color:var(--blue); background:var(--blue-pale) }
+.answer.alarm { color:var(--orange); background:var(--orange-pale) }
+.score { font-variant-numeric:tabular-nums; display:inline-block; width:44px }
+.flip td { background:#fff8d6 }
+fieldset { border:0; padding:0; margin:0 0 22px } legend { font-weight:600; font-size:18px; padding:0; margin-bottom:4px }
+.feature { display:grid; grid-template-columns:minmax(0,1fr) 120px 118px; gap:4px 14px; align-items:center; padding:7px 8px; border-bottom:1px solid var(--line) }
+.feature.changed { background:#fff8d6 }
+.feature label { font-family:ui-monospace,Consolas,monospace; font-size:14px; overflow-wrap:anywhere } .feature small { display:block; font:13px/1.3 system-ui,"Segoe UI",sans-serif; color:var(--soft) }
+.feature input[type=number] { width:100%; padding:4px 6px; font-size:14px; min-height:34px } input[type=range] { width:100%; accent-color:var(--blue) }
+input.wrong { border-color:#b3261e; border-width:2px }
+#message { font-weight:600 } #message:empty { display:none } #verdict { min-height:46px }
+@media (max-width:900px) { .columns { grid-template-columns:1fr; gap:28px } .left { position:static } }
+@media (max-width:480px) { main { padding:16px } .feature { grid-template-columns:minmax(0,1fr) 110px } .feature input[type=range] { grid-column:1/-1; grid-row:2 } }
+</style>
+</head>
+<body>
+<main>
+<h1>Change the features, see what the models say</h1>
+<p class="soft">Choose a satellite segment, change its features and compare the answers of five trained models.</p>
+
+<div class="bar">
+  <label for="number">Segment</label>
+  <input id="number" type="number" min="1" step="1">
+  <button id="show">Show</button>
+  <button data-random="0">Random normal</button>
+  <button data-random="1">Random anomaly</button>
+  <button id="example">Show me an example</button>
+</div>
+<p id="message" role="status">Loading ...</p>
+
+<div class="columns" id="content" hidden>
+  <section class="left">
+    <h2 id="title"></h2>
+    <p class="soft small" id="facts"></p>
+    <svg id="signal" viewBox="0 0 560 210" role="img" aria-label="The signal of this segment"></svg>
+    <p class="soft small">This is the original signal. It does not change when you change a feature.</p>
+    <h2>What the models say</h2>
+    <p id="verdict" role="status"></p>
+    <table>
+      <thead><tr><th scope="col">Model</th><th scope="col">Original</th><th scope="col">With your changes</th></tr></thead>
+      <tbody id="answers"></tbody>
+    </table>
+    <p class="soft small" style="margin-top:10px" id="note"></p>
+  </section>
+  <section>
+    <div class="bar" style="margin:0 0 12px"><h2 style="margin:0 auto 0 0">The 18 features</h2><button class="main" id="reset">Undo all changes</button></div>
+    <p class="soft small">A slider moves through values that occur in the dataset. In the box you can type any number.
+    Some features belong together: changing <code>len</code> but not <code>duration</code> describes a signal that cannot exist.</p>
+    <div id="features"></div>
+  </section>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let start, current, values, rows = {}, latest = 0, timer;
+const short = x => String(Number(x.toPrecision(6)));
+const make = (tag, text, name) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (name) e.className = name; return e; };
+
+async function ask(path, body) {
+  let reply;
+  try { reply = await fetch(path, body ? {method:"POST", body:JSON.stringify(body)} : {}); }
+  catch { throw new Error("The program does not answer. Is it still running?"); }
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error);
+  return data;
+}
+
+function nearest(stops, value) {
+  let best = 0;
+  stops.forEach((stop, i) => { if (Math.abs(stop - value) < Math.abs(stops[best] - value)) best = i; });
+  return best;
+}
+
+function buildFeatures() {
+  for (const group of start.groups) {
+    const box = make("fieldset"); box.append(make("legend", group.title));
+    for (const f of group.features) {
+      const row = make("div", undefined, "feature"), label = make("label", f.name), slider = make("input"), number = make("input");
+      number.type = "number"; number.step = "any"; number.id = "f-" + f.name; label.htmlFor = number.id;
+      slider.type = "range"; slider.min = 0; slider.max = f.stops.length - 1; slider.setAttribute("aria-label", f.name + " slider");
+      const text = make("div"), was = make("small"); text.append(label, make("small", f.meaning), was);
+      slider.addEventListener("input", () => { number.value = short(f.stops[slider.value]); change(f.name, f.stops[slider.value]); });
+      number.addEventListener("input", () => {
+        const value = number.valueAsNumber;
+        if (Number.isFinite(value)) slider.value = nearest(f.stops, value);
+        change(f.name, value);
+      });
+      row.append(text, slider, number); box.append(row);
+      rows[f.name] = {row, slider, number, was, stops:f.stops};
+    }
+    $("features").append(box);
+  }
+}
+
+function change(name, value) {
+  values[name] = value;
+  mark();
+  clearTimeout(timer); timer = setTimeout(predict, 120);
+}
+
+function mark() {
+  let changed = 0;
+  for (const [name, r] of Object.entries(rows)) {
+    const different = values[name] !== current.features[name];
+    changed += different;
+    r.row.classList.toggle("changed", different);
+    r.number.classList.toggle("wrong", !Number.isFinite(values[name]));
+    r.was.textContent = different ? "Original: " + short(current.features[name]) : "";
+  }
+  $("reset").disabled = changed === 0;
+  return changed;
+}
+
+async function predict() {
+  const ticket = ++latest;
+  const empty = Object.keys(rows).filter(name => !Number.isFinite(values[name]));
+  if (empty.length) { $("message").textContent = "Please type a number for " + empty.join(", ") + "."; showAnswers(null); return; }
+  $("message").textContent = "";
+  try {
+    const answers = await ask("/api/predict", values);
+    if (ticket === latest) { showAnswers(answers); }
+  } catch (problem) { if (ticket === latest) { $("message").textContent = problem.message; showAnswers(null); } }
+}
+
+function cell(answer) {
+  const td = make("td");
+  if (!answer) { td.textContent = "–"; return td; }
+  td.append(make("span", answer.score.toFixed(2), "score"), make("span", answer.alarm ? "anomaly" : "normal", "answer" + (answer.alarm ? " alarm" : "")));
+  return td;
+}
+
+function showAnswers(answers) {
+  $("answers").replaceChildren(...current.answers.map((before, i) => {
+    const now = answers && answers[i], tr = make("tr"), head = make("td", before.model);
+    if (before.model === "Isolation forest") head.append(" *");
+    tr.append(head, cell(before), cell(now));
+    tr.classList.toggle("flip", Boolean(now) && now.alarm !== before.alarm);
+    return tr;
+  }));
+  if (!answers) { $("verdict").textContent = ""; return; }
+  const flips = current.answers.filter((a, i) => a.alarm !== answers[i].alarm).map(a => a.model);
+  const changed = Object.keys(rows).filter(name => values[name] !== current.features[name]);
+  const what = changed.length === 1 ? `You changed ${changed[0]} from ${short(current.features[changed[0]])} to ${short(values[changed[0]])}. ` : `You changed ${changed.length} features. `;
+  $("verdict").textContent = changed.length === 0 ? "Now move a slider or type a number."
+    : what + (flips.length ? "Changed their mind: " + flips.join(", ") + "." : "No model changed its mind.");
+}
+
+function draw() {
+  const ns = "http://www.w3.org/2000/svg", svg = $("signal"), {seconds:x, values:y} = current;
+  const add = (tag, attributes, text) => { const e = document.createElementNS(ns, tag); for (const k in attributes) e.setAttribute(k, attributes[k]); if (text !== undefined) e.textContent = text; svg.append(e); };
+  svg.replaceChildren();
+  const low = Math.min(...y), high = Math.max(...y), end = x[x.length - 1], L = 70, R = 545, T = 12, B = 172;
+  const X = v => L + (R - L) * v / end, Y = v => high === low ? (T + B) / 2 : B - (B - T) * (v - low) / (high - low);
+  for (const v of high === low ? [low] : [low, (low + high) / 2, high]) {
+    add("line", {x1:L, x2:R, y1:Y(v), y2:Y(v), stroke:"#e4e4e4"});
+    add("text", {x:L - 8, y:Y(v) + 4, "text-anchor":"end"}, Number(v.toPrecision(3)));
+  }
+  for (const part of [0, .5, 1]) add("text", {x:X(end * part), y:B + 18, "text-anchor":part === 1 ? "end" : part ? "middle" : "start"}, Math.round(end * part));
+  add("text", {x:(L + R) / 2, y:B + 35, "text-anchor":"middle"}, "Seconds");
+  add("polyline", {points:x.map((v, i) => X(v).toFixed(1) + "," + Y(y[i]).toFixed(1)).join(" "), fill:"none", stroke:"#1f6fc9", "stroke-width":2, "stroke-linejoin":"round"});
+}
+
+function restore() {
+  values = {...current.features};
+  for (const [name, r] of Object.entries(rows)) { r.number.value = short(values[name]); r.slider.value = nearest(r.stops, values[name]); }
+  clearTimeout(timer); latest++;
+  mark(); showAnswers(current.answers);
+}
+
+let opened = 0;
+async function open(id) {
+  const ticket = ++opened;
+  try {
+    const found = await ask("/api/segment/" + id);
+    if (ticket !== opened) return false;
+    current = found;
+  } catch (problem) { if (ticket === opened) $("message").textContent = problem.message; return false; }
+  $("number").value = current.segment;
+  $("title").textContent = `Segment ${current.segment}: really ${current.anomaly ? "an anomaly" : "normal"}`;
+  $("facts").textContent = `Sensor ${current.channel}, ${current.values.length} readings, one every ${current.sampling === 1 ? "second" : current.sampling + " seconds"}. `
+    + (current.training ? "Used for training, so the models have seen it." : "Not used for training.");
+  $("note").textContent = `A score of at least 0.50 is an alarm (anomaly). * The score of the isolation forest is not a probability. It says how unusual the segment is, and its limit is ${current.answers[4].limit.toFixed(2)}.`;
+  $("content").hidden = false; $("message").textContent = "";
+  draw(); restore();
+  return true;
+}
+
+$("show").onclick = () => { const id = $("number").value.trim(); /^\d+$/.test(id) ? open(id) : $("message").textContent = "Please type a segment number."; };
+$("number").addEventListener("keydown", e => { if (e.key === "Enter") $("show").click(); });
+$("reset").onclick = restore;
+for (const b of document.querySelectorAll("[data-random]")) b.onclick = () => {
+  const pool = start.segments.filter(s => s.anomaly === Number(b.dataset.random) && !s.training);
+  open(pool[Math.floor(Math.random() * pool.length)].segment);
+};
+$("example").onclick = async () => {
+  if (!await open(1665)) return;
+  const r = rows.smooth10_n_peaks;
+  r.number.value = 2; r.slider.value = nearest(r.stops, 2); change("smooth10_n_peaks", 2);
+  r.row.scrollIntoView({block:"nearest"});
+};
+
+ask("/api/start").then(data => { start = data; $("number").max = data.segments.length; buildFeatures(); return open(1665); })
+  .catch(problem => $("message").textContent = problem.message);
+</script>
+</body>
+</html>

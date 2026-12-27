@@ -1,0 +1,7 @@
+#!/bin/bash
+# The web page: docker run --rm -p 8000:8000 IMAGE app      then open http://localhost:8000
+cd /app || exit 1
+exec 3>&1 4>&2
+echo "Starting ..." >&3
+exec nix develop --accept-flake-config path:/app \
+  --command bash -c 'exec python -B app/server.py --host 0.0.0.0 "$@" >&3 2>&4' app "$@" >/dev/null 2>/tmp/environment.log

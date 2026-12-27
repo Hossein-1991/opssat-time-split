@@ -701,6 +701,39 @@ More things to try (replace the end of either command):
   other numbers.
 - The models are in [`models/feature_models.pkl`](models/), and the program is [`predict.py`](predict.py).
 
+### Change features in your browser
+
+There is also a small web page for this. You see the signal, move sliders, and all five models answer at once.
+
+![The web page. On the left the signal of segment 1665 and the answers of five models before and after a change, on the right sliders for the features](docs/images/app.png)
+
+**With Docker, in a terminal:**
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/hossein-1991/opssat-time-split app
+```
+
+Wait for the line *Ready*, then open <http://localhost:8000>. Stop it with `Ctrl+C`.
+
+**With Docker Desktop, without a terminal:**
+
+1. Open **Images** and press **Run** (▶) next to the image.
+2. Open **Optional settings** and write `8000` as **host port**. Leave the volumes empty.
+3. Press **Run** and open <http://localhost:8000>.
+
+**With Nix, inside the project folder:**
+
+```bash
+nix develop --command python app/server.py
+```
+
+**What does `-p 8000:8000` mean?** The page runs *inside* the container, and your browser is *outside*. A port is a door between them: port 8000 of your computer leads to port 8000 of the container.
+
+The button *Show me an example* does the same as the command above: segment 1665 with `smooth10_n_peaks` changed from 1 to 2. The picture always shows the original signal,
+because the features are calculated from the signal and not the other way round.
+
+**What does the image do without a command?** If you connect a folder to `/output`, it copies the report there. If not, it starts this web page.
+
 ### Build everything from the beginning
 
 **Windows with WSL2, or Ubuntu:** one script installs Nix if needed, runs the tests, builds
@@ -790,6 +823,9 @@ opssat-time-split/
 │   ├── curve_length.py           #   how many points should a curve have?
 │   └── curve_length.csv          #   its results
 ├── predict.py                    # change features and see what the saved models say
+├── app/                          # the same as a web page
+│   ├── server.py                 #   loads the models and answers the browser
+│   └── index.html                #   the page with the sliders
 ├── models/feature_models.pkl     # the five trained models that read the 18 features
 ├── results/                      # all scores of the pipeline as tables
 │   ├── twins_auc_pr.csv          #   AUC-PR of every model on all 99 random twins
@@ -797,18 +833,18 @@ opssat-time-split/
 │   ├── real_splits.csv           #   more scores for published, months ahead and hours ahead
 │   └── README.md                 #   what the columns mean
 ├── tests/
-│   ├── python/                   #   tests of features, splits, detectors, saved models and the Colab table
+│   ├── python/                   #   tests of features, splits, detectors, saved models, the web page and the Colab table
 │   ├── testthat/                 #   tests of the R functions
 │   ├── test-pipeline.t           #   tests of the finished pipeline: steps, row counts, value ranges
 │   └── fixtures/                 #   reference metrics made with scikit-learn
 ├── docs/
 │   ├── make_figures.R            #   draws four figures of this README
 │   ├── make_results.R            #   fills results/ and draws the picture of all random twins
-│   └── images/                   #   those five figures
+│   └── images/                   #   the pictures in this README
 ├── tproject.toml                 # the R and Python packages this project needs
 ├── flake.nix, flake.lock         # exact versions of everything, for Nix
 ├── Dockerfile, .dockerignore     # recipe for the Docker image
-├── docker/predict                # the `predict` command inside the image
+├── docker/                       # commands inside the image: `predict`, `app` and what it does without a command
 ├── .github/workflows/pipeline.yml  # GitHub: test, build, publish the Docker image
 ├── setup-wsl.sh                  # one-command setup for Ubuntu and WSL2
 ├── pytest.ini                    # settings for the Python tests

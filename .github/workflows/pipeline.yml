@@ -82,6 +82,16 @@ jobs:
           grep -q "Changed: smooth10_n_peaks" answer.txt
           grep -q "^Neural network.*anomaly" answer.txt
 
+      - name: The web page answers inside the image
+        run: |
+          docker run -d --name page -p 8000:8000 "$IMAGE:latest"
+          for i in $(seq 60); do curl -sf localhost:8000/api/start > /dev/null && break; sleep 2; done
+          docker logs page
+          curl -sf localhost:8000/ | grep -q "Change the features"
+          curl -sf localhost:8000/api/segment/1665 | grep -q "CADC0888"
+          timeout 8 docker stop page
+          docker rm page
+
       - name: Publish the image
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

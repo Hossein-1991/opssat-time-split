@@ -1,6 +1,7 @@
 # Builds the whole project: environment, tests, pipeline and report.
 #   docker build -t opssat-time-split .
-#   docker run --rm -v "$(pwd)/output:/output" opssat-time-split
+#   docker run --rm -v "$(pwd)/output:/output" opssat-time-split     copies the report
+#   docker run --rm -p 8000:8000 opssat-time-split                   web page on http://localhost:8000
 # Nix pins the software; Docker makes the finished result easy to hand over.
 FROM ubuntu:24.04
 
@@ -32,6 +33,8 @@ RUN nix develop --accept-flake-config path:/app --command python -B -m pytest \
  && nix develop --accept-flake-config path:/app --command t test
 
 # docker run --rm IMAGE predict --segment 1665 --set smooth10_n_peaks=2
-RUN ln -s /app/docker/predict /usr/local/bin/predict
+# docker run --rm -p 8000:8000 IMAGE app
+RUN ln -s /app/docker/predict /app/docker/app /app/docker/start /usr/local/bin/
+EXPOSE 8000
 
-CMD ["bash", "-c", "mkdir -p /output && cp -r /app/pipeline-output/report/. /output/ && echo 'Report: output/artifact/report.html'"]
+CMD ["start"]

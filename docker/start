@@ -1,0 +1,8 @@
+#!/bin/bash
+# What the image does without a command: with a folder at /output it copies the
+# report there; without one it starts the web page on port 8000.
+if mountpoint -q /output; then
+  cp -r /app/pipeline-output/report/. /output/ && echo 'Report: output/artifact/report.html'
+else
+  exec app
+fi
