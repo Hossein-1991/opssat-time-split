@@ -27,7 +27,7 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
     value
   }
   claims <- list(
-    "Months ahead, supervised detectors do worse than matched controls (F1, p <= 0.05)" =
+    "Months ahead, supervised detectors do worse than their random twins (F1, p <= 0.05)" =
       pick("months_ahead", "f1", "gap") > 0.05 &&
       pick("months_ahead", "f1", "p_value") <= 0.05,
     "The same holds for the threshold-free AUC-PR" =
@@ -39,7 +39,7 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
       gap_of("raw_cnn") <= 0.05 && gap_of("raw_cnn") < min(supervised_gaps),
     "Months ahead, the GRU has the best AUC-PR of all detectors in the pipeline" =
       value_of("gru") == max(ahead$time_value) && sum(ahead$time_value == max(ahead$time_value)) == 1,
-    "Months ahead, the GRU loses at most 0.05 AUC-PR against its matched controls" =
+    "Months ahead, the GRU loses at most 0.05 AUC-PR against its random twins" =
       gap_of("gru") <= 0.05,
     "Months ahead, a straight line beats every trained detector on the published features" =
       value_of("straight_line") >
@@ -49,7 +49,7 @@ check_claims <- function(time_test, comparison, proximity, feature_audit) {
     "Hours ahead, the average gap is at most 0.03" =
       abs(pick("chronological", "f1", "gap")) <= 0.03 &&
       abs(pick("chronological", "auc_pr", "gap")) <= 0.03,
-    "Hours ahead, few test segments have a close training neighbour; in controls most do" =
+    "Hours ahead, few test segments have a close training neighbour; in their random twins most do" =
       near("time") < 0.05 && near("control") > 0.5,
     "At least 16 of 18 features match the published file in every segment" =
       sum(feature_audit$n_different == 0) >= 16

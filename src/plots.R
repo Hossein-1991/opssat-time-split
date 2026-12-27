@@ -51,14 +51,14 @@ plot_timeline <- function(features, cutoff) {
     report_theme()
 }
 
-# Time split against the 95% range of its matched controls.
+# Time split against the 95% range of its random twins.
 plot_comparison <- function(comparison, metric, axis_title) {
   data <- comparison[comparison$metric == metric & comparison$scope == "all", ] |>
     dplyr::mutate(
       detector = factor(detector_labels()[detector], levels = rev(detector_labels())),
       design = factor(design_labels()[design], levels = design_labels())
     )
-  colours <- c("Matched random controls (mean, 95% range)" = "#257de0", "Trained on the past only" = "#f47230")
+  colours <- c("Random twins (mean, 95% range)" = "#257de0", "Trained on the past only" = "#f47230")
   ggplot2::ggplot(data, ggplot2::aes(y = detector)) +
     ggplot2::geom_linerange(
       ggplot2::aes(xmin = control_low, xmax = control_high, colour = names(colours)[1]), linewidth = 1

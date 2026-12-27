@@ -796,10 +796,10 @@ opssat-time-split/
 ├── src/                          # all the code of the project
 │   ├── pipeline.t                #   START HERE: the 28 steps and how they connect
 │   ├── features.py               #   raw signal -> 18 features, or a normalised curve of 256 points
-│   ├── splits.py                 #   published split, two time splits, 99 random controls for each
+│   ├── splits.py                 #   published split, two time splits, 99 random twins for each
 │   ├── detectors.py              #   all detectors: GRU, CNN, XGBoost, straight line, ...
 │   ├── metrics.R                 #   F1, precision, recall, MCC, AUC-PR, AUC-ROC
-│   ├── compare.R                 #   time split vs controls: gap, p-value, F1 intervals
+│   ├── compare.R                 #   time split vs random twins: gap, p-value, F1 intervals
 │   ├── audit.R                   #   are our features the same as the authors' file?
 │   ├── context.R                 #   why June is harder: neighbours, sampling rate, drift
 │   ├── claims.R                  #   stops the build if a conclusion no longer holds
