@@ -705,6 +705,10 @@ More things to try (replace the end of either command):
 
 There is also a small web page for this. You see the signal, move sliders, and all five models answer at once.
 
+**This page is only for the five models that read the 18 published features:** logistic regression, random forest, XGBoost, the neural network and the isolation forest.
+The GRU (the best model), the CNN and the straight line read the whole curve of 256 points, so there are no features to change. The normalised XGBoost is not here either,
+because its features come from the normalised curve.
+
 ![The web page. On the left the signal of segment 1665 and the answers of five models before and after a change, on the right sliders for the features](docs/images/app.png)
 
 **With Docker, in a terminal:**
